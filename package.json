@@ -16,6 +16,7 @@
     "expo-av": "^16.0.8",
     "expo-brightness": "^55.0.13",
     "expo-camera": "^55.0.18",
+    "expo-keep-awake": "~15.0.8",
     "expo-notifications": "^55.0.22",
     "expo-print": "^55.0.14",
     "expo-status-bar": "~3.0.9",

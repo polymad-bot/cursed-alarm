@@ -69,7 +69,7 @@ export function ScheduleScreen({
           <Text style={styles.meta}>• First QR activation gate</Text>
           <Text style={styles.meta}>• Real camera QR scanning with manual fallback</Text>
           <Text style={styles.meta}>• Exact-ish next-occurrence notification scheduling with re-arming</Text>
-          <Text style={styles.meta}>• Brightness boost + torch-enabled scanner during alarm mode</Text>
+          <Text style={styles.meta}>• Brightness boost + keep-awake lock + torch-enabled scanner during alarm mode</Text>
         </View>
 
         <View style={sharedStyles.buttonRow}>

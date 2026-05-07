@@ -66,7 +66,7 @@ export function AlarmScreen({ runtime, soundName, onRuntimeChange, onReset }: Al
       <View style={styles.topBlock}>
         <Text style={styles.status}>ALARM ACTIVE</Text>
         <Text style={styles.title}>{currentStep?.emoji} {currentStep?.title}</Text>
-        <Text style={styles.subtitle}>Sound: {soundName} · brightness boosted · live camera scanner with torch available</Text>
+        <Text style={styles.subtitle}>Sound: {soundName} · screen awake + brightness boosted · live camera scanner with torch available</Text>
         <Text style={styles.subtitle}>Alarm playback ramp: {Math.round(volumeLevel * 100)}%</Text>
         <Text style={styles.subtitle}>Next step due: {runtime.nextStepDueAt ?? 'complete after this scan'}</Text>
       </View>

@@ -22,6 +22,7 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
 - Bundled looping alarm tone playback with ramped in-app volume via `expo-av`
 - Alarm runtime screen with expected-step QR validation
 - Brightness boost on alarm screen via `expo-brightness`
+- Keep-awake lock while alarm mode is active via `expo-keep-awake`
 - Torch-enabled scanner during alarm flow
 - AsyncStorage persistence for the saved routine
 - Unit-tested routine + QR validation/scheduling logic
@@ -46,7 +47,7 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
    - start demo alarm mode immediately
 5. Alarm screen
    - white-screen alarm UI
-   - brightness boost when alarm is active
+   - keep screen awake + brightness boost when alarm is active
    - open scanner panel with torch-enabled camera
    - validate only the currently expected QR code
    - advance through the routine until complete
@@ -60,6 +61,7 @@ The current build now implements the product flow, live scanning, and exact-ish 
 - the current “volume ramp” now drives bundled in-app alarm playback, but it is still not true system alarm-volume control
 - the app uses a bundled looping tone today; a production user-selectable ringtone flow is not yet wired
 - scanner torch is available while the camera is open, but a broader flashlight strategy may still require extra native work
+- keep-awake helps prevent the alarm screen from sleeping while the app stays foregrounded, but it does not solve locked-screen wake or vendor battery-kill behavior by itself
 
 See `docs/device-capabilities.md` for the Android-native follow-up work.
 
@@ -74,6 +76,7 @@ See `docs/device-capabilities.md` for the Android-native follow-up work.
 - `expo-print`
 - `expo-notifications`
 - `expo-brightness`
+- `expo-keep-awake`
 - `expo-av`
 - `qrcode`
 - Vitest for logic tests

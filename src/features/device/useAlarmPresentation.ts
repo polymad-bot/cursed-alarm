@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Brightness from 'expo-brightness';
 import { Audio } from 'expo-av';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 
 import { buildAlarmPlaybackPlan } from '../alarm/alarmPlaybackPlan';
+import { buildAlarmWakePlan } from './alarmWakePlan';
 
 const ALARM_SOUND_ASSET = require('../../../assets/alarm-tone.wav');
 
 export function useAlarmPresentation(isActive: boolean) {
   const playbackPlan = useMemo(() => buildAlarmPlaybackPlan(), []);
+  const wakePlan = useMemo(() => buildAlarmWakePlan(), []);
   const rampLevels = playbackPlan.rampLevels;
   const [volumeLevel, setVolumeLevel] = useState(rampLevels[0] ?? 0.25);
   const cleanupRef = useRef<null | (() => Promise<void>)>(null);
@@ -24,11 +27,21 @@ export function useAlarmPresentation(isActive: boolean) {
     const activate = async () => {
       let restoreBrightness: null | (() => Promise<void>) = null;
       let sound: Audio.Sound | null = null;
+      let keepAwakeActive = false;
+
+      if (wakePlan.keepScreenAwake) {
+        try {
+          await activateKeepAwakeAsync(wakePlan.keepAwakeTag);
+          keepAwakeActive = true;
+        } catch {
+          keepAwakeActive = false;
+        }
+      }
 
       try {
         const currentBrightness = await Brightness.getBrightnessAsync();
         await Brightness.requestPermissionsAsync();
-        await Brightness.setBrightnessAsync(1);
+        await Brightness.setBrightnessAsync(wakePlan.targetBrightness);
         restoreBrightness = async () => {
           await Brightness.setBrightnessAsync(currentBrightness);
         };
@@ -85,6 +98,13 @@ export function useAlarmPresentation(isActive: boolean) {
         if (restoreBrightness) {
           await restoreBrightness();
         }
+        if (keepAwakeActive) {
+          try {
+            await deactivateKeepAwake(wakePlan.keepAwakeTag);
+          } catch {
+            // ignore keep-awake cleanup errors
+          }
+        }
       };
     };
 
@@ -101,7 +121,7 @@ export function useAlarmPresentation(isActive: boolean) {
         void cleanup();
       }
     };
-  }, [isActive, rampLevels]);
+  }, [isActive, playbackPlan.tickMs, rampLevels, wakePlan]);
 
   return {
     volumeLevel,

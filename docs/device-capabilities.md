@@ -14,6 +14,7 @@ Implemented in the current Expo MVP:
 - Real QR camera scanning via `expo-camera`
 - Exact-ish next-occurrence local notification scheduling via `expo-notifications`
 - Alarm-screen brightness boost via `expo-brightness`
+- Keep-awake lock while alarm mode is active via `expo-keep-awake`
 - Bundled looping alarm tone playback with in-app volume ramp via `expo-av`
 - Torch-enabled camera scanner while alarm scanning is open
 
@@ -33,12 +34,13 @@ Notes:
 - The scanner uses camera torch when the live scanner is open.
 - A broader “force flashlight on for the full alarm screen” behavior may still need native Android work depending on UX requirements.
 
-### 3. Max brightness on alarm
+### 3. Max brightness + screen-awake alarm mode
 Status: partially implemented.
 
 Notes:
 - Alarm mode requests full app brightness via `expo-brightness` and restores it on cleanup when possible.
-- This is app-level brightness behavior, not a guarantee of full system-level control on every device.
+- Alarm mode also requests a foreground keep-awake lock via `expo-keep-awake` so the active alarm screen does not go to sleep while the app stays open.
+- This is app-level wake behavior, not a guarantee of full system-level control or locked-screen wake on every device.
 
 ### 4. Exact-ish alarm scheduling
 Status: partially implemented.

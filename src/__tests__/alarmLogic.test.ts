@@ -9,6 +9,7 @@ import { validateActivationScan } from '../features/activation/validateActivatio
 import { buildDailyAlarmNotificationContent, getNextOccurrenceFromTimeString, isValidAlarmTime } from '../features/schedule/alarmSchedule';
 import { buildAlarmChannelSpec, buildOneShotAlarmTrigger, buildSnoozeRamp } from '../features/alarm/alarmExperience';
 import { buildAlarmPlaybackPlan, getAlarmRampVolumeAtTick } from '../features/alarm/alarmPlaybackPlan';
+import { ALARM_KEEP_AWAKE_TAG, buildAlarmWakePlan } from '../features/device/alarmWakePlan';
 
 describe('sanitizeRoutineSteps', () => {
   it('keeps required defaults, preserves custom metadata, and caps the routine at 6 steps', () => {
@@ -201,6 +202,14 @@ describe('alarm scheduling helpers', () => {
     expect(getAlarmRampVolumeAtTick(0)).toBe(0.25);
     expect(getAlarmRampVolumeAtTick(3)).toBe(0.8);
     expect(getAlarmRampVolumeAtTick(999)).toBe(1);
+  });
+
+  it('builds an alarm wake plan that keeps the screen awake during alarm mode', () => {
+    const plan = buildAlarmWakePlan();
+    expect(plan.keepAwakeTag).toBe(ALARM_KEEP_AWAKE_TAG);
+    expect(plan.keepScreenAwake).toBe(true);
+    expect(plan.targetBrightness).toBe(1);
+    expect(plan.preferTorchScanner).toBe(true);
   });
 
   it('builds notification content for the armed routine', () => {
