@@ -84,6 +84,17 @@ See `docs/device-capabilities.md` for the Android-native follow-up work.
 - `qrcode`
 - Vitest for logic tests
 
+## Current app state
+
+Current repo status as of the latest native-alarm slice:
+
+- Setup / print / activation / schedule / alarm screens are all wired
+- Android prefers a native exact-alarm path when the generated native module is present and exact alarms are allowed
+- Native Android scheduling now persists one routine, re-arms the next occurrence, and restores after reboot or package replacement
+- A native Android foreground service notification is started when an exact alarm fires and can reopen the app into the JS alarm runtime
+- Expo notifications remain the fallback path on iOS and on Android environments where the native exact-alarm path is unavailable
+- Alarm playback still begins in the JS alarm screen via `expo-av`; it has not yet moved into the native foreground service
+
 ## Local commands
 
 ```bash
@@ -93,6 +104,95 @@ npm test
 npm run typecheck
 npm run start
 ```
+
+## Build locally for Android
+
+Important:
+
+- The native exact-alarm module is generated during Expo prebuild, so Expo Go is not enough to test the real Android alarm path
+- You need a local Android toolchain: Java/JDK, Android SDK, and either an emulator or a USB-connected Android device
+- On this repo, the Android package name is `com.polymad.moverupalarm`
+
+### 1. Install dependencies and verify the JS app
+
+```bash
+cd /home/polymad/projects/moverup-alarm
+npm install
+npm test
+npm run typecheck
+```
+
+### 2. Generate the native Android project
+
+```bash
+npx expo prebuild --platform android
+```
+
+This applies the local config plugin and generates the native Android files, including the exact-alarm module, receiver, boot receiver, and foreground service.
+
+### 3. Build and install a debug app locally
+
+```bash
+cd android
+./gradlew assembleDebug
+```
+
+Expected APK output:
+
+```bash
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Install it on a connected device or running emulator with:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+### 4. Run Metro for the debug build
+
+In the project root:
+
+```bash
+cd /home/polymad/projects/moverup-alarm
+npm run start
+```
+
+Then launch the installed app on the device.
+
+## Generate an APK for testing
+
+For quick device testing, the easiest artifact is usually the debug APK:
+
+```bash
+cd /home/polymad/projects/moverup-alarm/android
+./gradlew assembleDebug
+```
+
+Artifact:
+
+```bash
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+If you want a release-style APK for manual testing, generate it with:
+
+```bash
+cd /home/polymad/projects/moverup-alarm/android
+./gradlew assembleRelease
+```
+
+Expected release artifact:
+
+```bash
+app/build/outputs/apk/release/app-release.apk
+```
+
+Notes:
+
+- A release APK may require signing setup depending on your local Gradle/Android configuration
+- If you only need to validate alarm behavior on hardware, start with `assembleDebug`
+- After installing the APK, test the native path specifically: arm an alarm, background the app, reboot the device if needed, and confirm the alarm is restored and fires again
 
 ## Repo
 
