@@ -12,8 +12,9 @@ Implemented in the current Expo MVP:
 - One routine only
 - AsyncStorage persistence for the routine config
 - Real QR camera scanning via `expo-camera`
-- Exact-ish next-occurrence local notification scheduling via `expo-notifications`
+- Exact-ish next-occurrence scheduling with an Android-native exact-alarm path when available, plus Expo notification fallback elsewhere
 - Android exact-alarm / wake-lock / boot / foreground-service permission groundwork via an Expo config plugin
+- Native Android boot receiver + foreground-service handoff generated during Expo prebuild
 - Alarm-screen brightness boost via `expo-brightness`
 - Keep-awake lock while alarm mode is active via `expo-keep-awake`
 - Bundled looping alarm tone playback with in-app volume ramp via `expo-av`
@@ -44,13 +45,14 @@ Notes:
 - This is app-level wake behavior, not a guarantee of full system-level control or locked-screen wake on every device.
 
 ### 4. Exact-ish alarm scheduling
-Status: partially implemented.
+Status: partially implemented, with a native Android exact-alarm path now in place.
 
 Notes:
-- The app arms the next local notification occurrence as a one-shot date trigger.
-- When an alarm notification fires, the app re-arms the following occurrence.
-- Android build-time groundwork now adds exact-alarm, wake-lock, boot, and foreground-service permissions during Expo prebuild.
-- Runtime scheduling still falls back to Expo local notifications until a true native Android alarm service / boot receiver path is implemented.
+- Android can now use a generated native module that schedules exact alarms through `AlarmManager` when `canScheduleExactAlarms()` is available.
+- The native path persists the scheduled routine, re-arms the following occurrence after each ring, and restores the alarm after reboot or package replacement.
+- When a native exact alarm fires, a generated Android foreground service posts the active alarm notification and can relaunch the app so the JS alarm runtime resumes.
+- iOS and unsupported Android cases still fall back to Expo local notifications.
+- The alarm audio itself still starts inside the JS alarm screen after the app is foregrounded; it is not a full native playback engine yet.
 
 ## Still limited / not production-ready yet
 

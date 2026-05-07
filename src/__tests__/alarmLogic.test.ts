@@ -11,6 +11,7 @@ import { buildAlarmChannelSpec, buildOneShotAlarmTrigger, buildSnoozeRamp } from
 import { buildAlarmPlaybackPlan, getAlarmRampVolumeAtTick } from '../features/alarm/alarmPlaybackPlan';
 import { ALARM_KEEP_AWAKE_TAG, buildAlarmWakePlan } from '../features/device/alarmWakePlan';
 import { ANDROID_EXACT_ALARM_PERMISSIONS, buildAndroidExactAlarmPlan } from '../features/schedule/androidExactAlarmPlan';
+import { buildNativeAlarmScheduleRequest, chooseAlarmSchedulingBackend } from '../features/schedule/alarmSchedulingPlan';
 
 describe('sanitizeRoutineSteps', () => {
   it('keeps required defaults, preserves custom metadata, and caps the routine at 6 steps', () => {
@@ -223,6 +224,39 @@ describe('alarm scheduling helpers', () => {
     expect(plan.permissions).toContain('android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK');
     expect(plan.permissions).toContain('android.permission.RECEIVE_BOOT_COMPLETED');
     expect(plan.requiresNativeService).toBe(true);
+  });
+
+  it('prefers native exact alarms on Android when the native module can schedule them', () => {
+    expect(
+      chooseAlarmSchedulingBackend({
+        platformOs: 'android',
+        nativeModuleAvailable: true,
+        canScheduleExactAlarms: true,
+      }),
+    ).toBe('native-exact-alarm');
+
+    expect(
+      chooseAlarmSchedulingBackend({
+        platformOs: 'android',
+        nativeModuleAvailable: false,
+        canScheduleExactAlarms: false,
+      }),
+    ).toBe('expo-notifications');
+  });
+
+  it('builds a native exact-alarm request using the next occurrence timestamp', () => {
+    const request = buildNativeAlarmScheduleRequest({
+      routineId: 'routine-1',
+      routineName: 'Morning routine',
+      firstStepTitle: 'Enter the shower',
+      alarmTime: '07:30',
+    }, new Date('2026-05-07T07:45:00.000Z'));
+
+    expect(request.identifier).toBe('routine-1');
+    expect(request.routineName).toBe('Morning routine');
+    expect(request.firstStepTitle).toBe('Enter the shower');
+    expect(request.alarmTime).toBe('07:30');
+    expect(request.triggerAtMillis).toBe(new Date('2026-05-08T07:30:00.000Z').getTime());
   });
 
   it('builds notification content for the armed routine', () => {

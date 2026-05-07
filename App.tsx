@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
@@ -10,7 +10,15 @@ import { AlarmScreen } from './src/features/alarm/AlarmScreen';
 import { createAlarmRuntimeState } from './src/features/alarm/alarmRuntime';
 import { PrintSheetScreen } from './src/features/print/PrintSheetScreen';
 import { getNextOccurrenceFromTimeString, isValidAlarmTime } from './src/features/schedule/alarmSchedule';
-import { cancelScheduledAlarmNotification, ensureAlarmNotificationChannel, requestAlarmNotificationPermissions, scheduleDailyAlarmNotification } from './src/features/schedule/notificationService';
+import {
+  cancelScheduledAlarm,
+  consumeTriggeredAlarm,
+  dismissActiveAlarm,
+  ensureAlarmNotificationChannel,
+  getAlarmSchedulingBackend,
+  requestAlarmNotificationPermissions,
+  scheduleDailyAlarm,
+} from './src/features/schedule/alarmSchedulingService';
 import { ScheduleScreen } from './src/features/schedule/ScheduleScreen';
 import { SetupScreen } from './src/features/setup/SetupScreen';
 import { sanitizeRoutineSteps } from './src/features/setup/sanitizeRoutineSteps';
@@ -49,40 +57,71 @@ export default function App() {
     }
   }, []);
 
+  const launchAlarmRuntime = (current: AlarmConfig) => {
+    const nextRuntime = createAlarmRuntimeState({
+      routineId: current.routineId,
+      steps: current.steps,
+      startedAt: new Date().toISOString(),
+    });
+    setRuntime(nextRuntime);
+    setScreen('alarm');
+  };
+
+  const maybeConsumeNativeTriggeredAlarm = async () => {
+    const triggered = await consumeTriggeredAlarm();
+    if (!triggered) {
+      return;
+    }
+
+    const current = configRef.current;
+    if (current.routineId !== triggered.routineId) {
+      return;
+    }
+
+    launchAlarmRuntime(current);
+  };
+
   useEffect(() => {
     const beginFromNotification = async () => {
       const current = configRef.current;
 
       if (current.isAlarmArmed && current.activationValidated && isValidAlarmTime(current.alarmTime)) {
-        try {
-          const identifier = await scheduleDailyAlarmNotification({
-            routineName: current.routineName,
-            firstStepTitle: current.steps[0]?.title ?? 'Start routine',
-            alarmTime: current.alarmTime,
-          });
+        const backend = await getAlarmSchedulingBackend();
 
-          setConfig((previous) => ({
-            ...previous,
-            isAlarmArmed: true,
-            scheduledNotificationId: identifier,
-          }));
-        } catch {
-          setConfig((previous) => ({
-            ...previous,
-            isAlarmArmed: false,
-            scheduledNotificationId: null,
-          }));
+        if (backend === 'expo-notifications') {
+          try {
+            const scheduled = await scheduleDailyAlarm({
+              routineId: current.routineId,
+              routineName: current.routineName,
+              firstStepTitle: current.steps[0]?.title ?? 'Start routine',
+              alarmTime: current.alarmTime,
+            });
+
+            setConfig((previous) => ({
+              ...previous,
+              isAlarmArmed: true,
+              scheduledNotificationId: scheduled.identifier,
+            }));
+          } catch {
+            setConfig((previous) => ({
+              ...previous,
+              isAlarmArmed: false,
+              scheduledNotificationId: null,
+            }));
+          }
         }
       }
 
-      const nextRuntime = createAlarmRuntimeState({
-        routineId: current.routineId,
-        steps: current.steps,
-        startedAt: new Date().toISOString(),
-      });
-      setRuntime(nextRuntime);
-      setScreen('alarm');
+      launchAlarmRuntime(current);
     };
+
+    void maybeConsumeNativeTriggeredAlarm();
+
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void maybeConsumeNativeTriggeredAlarm();
+      }
+    });
 
     const received = Notifications.addNotificationReceivedListener((event) => {
       if (event.request.content.data?.type === 'daily-alarm') {
@@ -97,6 +136,7 @@ export default function App() {
     });
 
     return () => {
+      appStateSubscription.remove();
       received.remove();
       responded.remove();
     };
@@ -144,7 +184,7 @@ export default function App() {
       case 'activation':
         return 'First QR scan is required exactly once to prove the printout exists.';
       case 'schedule':
-        return 'One Android-first alarm routine. Arm the next exact-ish notification or start the demo alarm now.';
+        return 'One Android-first alarm routine. Prefer the native exact-alarm path when available, or fall back to the Expo alarm path.';
       case 'alarm':
         return 'Alarm mode';
     }
@@ -153,7 +193,7 @@ export default function App() {
   const continueFromSetup = () => {
     try {
       const steps = sanitizeRoutineSteps(config.steps);
-      void cancelScheduledAlarmNotification(config.scheduledNotificationId);
+      void cancelScheduledAlarm(config.scheduledNotificationId);
       const nextConfig: AlarmConfig = {
         ...config,
         steps,
@@ -176,13 +216,7 @@ export default function App() {
   };
 
   const startAlarm = () => {
-    const nextRuntime = createAlarmRuntimeState({
-      routineId: config.routineId,
-      steps: config.steps,
-      startedAt: new Date().toISOString(),
-    });
-    setRuntime(nextRuntime);
-    setScreen('alarm');
+    launchAlarmRuntime(config);
   };
 
   const armDailyAlarm = async () => {
@@ -200,8 +234,9 @@ export default function App() {
       }
 
       await ensureAlarmNotificationChannel();
-      await cancelScheduledAlarmNotification(config.scheduledNotificationId);
-      const identifier = await scheduleDailyAlarmNotification({
+      await cancelScheduledAlarm(config.scheduledNotificationId);
+      const scheduled = await scheduleDailyAlarm({
+        routineId: config.routineId,
         routineName: config.routineName,
         firstStepTitle: config.steps[0].title,
         alarmTime: config.alarmTime,
@@ -210,7 +245,7 @@ export default function App() {
       setConfig((current) => ({
         ...current,
         isAlarmArmed: true,
-        scheduledNotificationId: identifier,
+        scheduledNotificationId: scheduled.identifier,
       }));
     } catch (error) {
       setScheduleError(error instanceof Error ? error.message : 'Failed to arm daily alarm.');
@@ -218,7 +253,8 @@ export default function App() {
   };
 
   const disarmDailyAlarm = async () => {
-    await cancelScheduledAlarmNotification(config.scheduledNotificationId);
+    await cancelScheduledAlarm(config.scheduledNotificationId);
+    await dismissActiveAlarm();
     setConfig((current) => ({
       ...current,
       isAlarmArmed: false,
@@ -228,13 +264,15 @@ export default function App() {
   };
 
   const resetToSchedule = () => {
+    void dismissActiveAlarm();
     setRuntime(null);
     setScreen('schedule');
   };
 
   const resetToSetup = () => {
+    void dismissActiveAlarm();
     setRuntime(null);
-    void cancelScheduledAlarmNotification(config.scheduledNotificationId);
+    void cancelScheduledAlarm(config.scheduledNotificationId);
     setConfig((current) => ({ ...current, activationValidated: false, isAlarmArmed: false, scheduledNotificationId: null }));
     setScreen('setup');
   };
