@@ -18,6 +18,7 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
 - Real camera QR scanning via `expo-camera`
 - Manual payload fallback while iterating
 - Exact-ish next-occurrence local notification scheduling via `expo-notifications`
+- Android build-time exact-alarm / foreground-service permission groundwork via a local Expo config plugin
 - Automatic re-arming of the following occurrence when an alarm notification fires
 - Bundled looping alarm tone playback with ramped in-app volume via `expo-av`
 - Alarm runtime screen with expected-step QR validation
@@ -57,6 +58,7 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
 The current build now implements the product flow, live scanning, and exact-ish notification scheduling, but some hard mobile-device behaviors still need deeper Android work:
 
 - local notifications are not the same as a guaranteed system alarm clock / exact alarm implementation
+- exact-alarm / foreground-service permissions are now configured for Android builds, but the app still needs a true native alarm service and boot receiver before it can claim production alarm-clock reliability
 - full background wake reliability across device vendors is not guaranteed yet
 - the current “volume ramp” now drives bundled in-app alarm playback, but it is still not true system alarm-volume control
 - the app uses a bundled looping tone today; a production user-selectable ringtone flow is not yet wired
@@ -97,7 +99,8 @@ npm run start
 
 ## Next recommended slice
 
-1. Replace the current one-shot notification re-arming strategy with a stricter Android alarm/foreground-service strategy.
-2. Add a real user-selectable alarm sound / ringtone strategy on top of the bundled looping playback engine.
-3. Add stronger brightness / torch / wake-lock handling on a physical Android device.
-4. Test on real hardware across locked-screen and battery-optimization scenarios.
+1. Implement the actual native Android alarm service + boot receiver that uses the new exact-alarm / foreground-service permissions.
+2. Replace the current one-shot notification re-arming runtime with that native alarm/foreground-service strategy.
+3. Add a real user-selectable alarm sound / ringtone strategy on top of the bundled looping playback engine.
+4. Add stronger brightness / torch / wake-lock handling on a physical Android device.
+5. Test on real hardware across locked-screen and battery-optimization scenarios.

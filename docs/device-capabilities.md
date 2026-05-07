@@ -13,6 +13,7 @@ Implemented in the current Expo MVP:
 - AsyncStorage persistence for the routine config
 - Real QR camera scanning via `expo-camera`
 - Exact-ish next-occurrence local notification scheduling via `expo-notifications`
+- Android exact-alarm / wake-lock / boot / foreground-service permission groundwork via an Expo config plugin
 - Alarm-screen brightness boost via `expo-brightness`
 - Keep-awake lock while alarm mode is active via `expo-keep-awake`
 - Bundled looping alarm tone playback with in-app volume ramp via `expo-av`
@@ -48,7 +49,8 @@ Status: partially implemented.
 Notes:
 - The app arms the next local notification occurrence as a one-shot date trigger.
 - When an alarm notification fires, the app re-arms the following occurrence.
-- This is useful for MVP testing, but it is not yet equivalent to a production-grade exact alarm clock.
+- Android build-time groundwork now adds exact-alarm, wake-lock, boot, and foreground-service permissions during Expo prebuild.
+- Runtime scheduling still falls back to Expo local notifications until a true native Android alarm service / boot receiver path is implemented.
 
 ## Still limited / not production-ready yet
 

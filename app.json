@@ -20,7 +20,8 @@
           "icon": "./assets/adaptive-icon.png",
           "color": "#ffffff"
         }
-      ]
+      ],
+      "./plugins/withMoverUpAndroidAlarm"
     ],
     "splash": {
       "image": "./assets/splash-icon.png",

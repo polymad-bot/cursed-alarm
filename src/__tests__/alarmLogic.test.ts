@@ -10,6 +10,7 @@ import { buildDailyAlarmNotificationContent, getNextOccurrenceFromTimeString, is
 import { buildAlarmChannelSpec, buildOneShotAlarmTrigger, buildSnoozeRamp } from '../features/alarm/alarmExperience';
 import { buildAlarmPlaybackPlan, getAlarmRampVolumeAtTick } from '../features/alarm/alarmPlaybackPlan';
 import { ALARM_KEEP_AWAKE_TAG, buildAlarmWakePlan } from '../features/device/alarmWakePlan';
+import { ANDROID_EXACT_ALARM_PERMISSIONS, buildAndroidExactAlarmPlan } from '../features/schedule/androidExactAlarmPlan';
 
 describe('sanitizeRoutineSteps', () => {
   it('keeps required defaults, preserves custom metadata, and caps the routine at 6 steps', () => {
@@ -210,6 +211,18 @@ describe('alarm scheduling helpers', () => {
     expect(plan.keepScreenAwake).toBe(true);
     expect(plan.targetBrightness).toBe(1);
     expect(plan.preferTorchScanner).toBe(true);
+  });
+
+  it('builds Android native alarm groundwork with exact-alarm and foreground-service permissions', () => {
+    const plan = buildAndroidExactAlarmPlan();
+    expect(plan.scheduleMode).toBe('native-exact-alarm-preferred');
+    expect(plan.fallbackMode).toBe('expo-notifications-one-shot');
+    expect(plan.permissions).toEqual(ANDROID_EXACT_ALARM_PERMISSIONS);
+    expect(plan.permissions).toContain('android.permission.SCHEDULE_EXACT_ALARM');
+    expect(plan.permissions).toContain('android.permission.FOREGROUND_SERVICE');
+    expect(plan.permissions).toContain('android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK');
+    expect(plan.permissions).toContain('android.permission.RECEIVE_BOOT_COMPLETED');
+    expect(plan.requiresNativeService).toBe(true);
   });
 
   it('builds notification content for the armed routine', () => {
