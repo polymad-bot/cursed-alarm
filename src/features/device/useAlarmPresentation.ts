@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import * as Brightness from 'expo-brightness';
 import { Audio } from 'expo-av';
 
+import { buildSnoozeRamp } from '../alarm/alarmExperience';
+
 export function useAlarmPresentation(isActive: boolean) {
-  const [volumeLevel, setVolumeLevel] = useState(0.2);
+  const rampLevels = buildSnoozeRamp(5);
+  const [volumeLevel, setVolumeLevel] = useState(rampLevels[0] ?? 0.25);
   const cleanupRef = useRef<null | (() => Promise<void>)>(null);
 
   useEffect(() => {
     if (!isActive) {
-      setVolumeLevel(0.2);
+      setVolumeLevel(rampLevels[0] ?? 0.25);
       return;
     }
 
@@ -40,8 +43,11 @@ export function useAlarmPresentation(isActive: boolean) {
       }
 
       if (!cancelled) {
+        let rampIndex = 0;
+        setVolumeLevel(rampLevels[rampIndex] ?? 1);
         timer = setInterval(() => {
-          setVolumeLevel((current) => Math.min(1, Number((current + 0.1).toFixed(2))));
+          rampIndex = Math.min(rampIndex + 1, rampLevels.length - 1);
+          setVolumeLevel(rampLevels[rampIndex] ?? 1);
         }, 2500);
       }
 
@@ -68,7 +74,7 @@ export function useAlarmPresentation(isActive: boolean) {
         void cleanup();
       }
     };
-  }, [isActive]);
+  }, [isActive, rampLevels]);
 
   return {
     volumeLevel,

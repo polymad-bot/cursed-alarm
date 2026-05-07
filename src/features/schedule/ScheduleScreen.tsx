@@ -38,7 +38,7 @@ export function ScheduleScreen({
     <>
       <ScreenCard title="Arm the alarm routine">
         <Text style={styles.lead}>
-          Android-only first. One routine is supported in this MVP. You can now schedule a repeating daily notification and start a demo alarm instantly.
+          Android-only first. One routine is supported in this MVP. You can now arm the next exact-ish alarm notification and the app will re-arm the following occurrence after each ring.
         </Text>
 
         <View>
@@ -59,7 +59,7 @@ export function ScheduleScreen({
 
         <View>
           <Text style={sharedStyles.fieldLabel}>Arming status</Text>
-          <Text style={styles.meta}>{config.isAlarmArmed ? 'Daily notification alarm is armed.' : 'Alarm is not armed yet.'}</Text>
+          <Text style={styles.meta}>{config.isAlarmArmed ? 'Next one-shot alarm notification is armed.' : 'Alarm is not armed yet.'}</Text>
           {scheduleError ? <Text style={styles.error}>{scheduleError}</Text> : null}
         </View>
 
@@ -68,13 +68,13 @@ export function ScheduleScreen({
           <Text style={styles.meta}>• One daily routine</Text>
           <Text style={styles.meta}>• First QR activation gate</Text>
           <Text style={styles.meta}>• Real camera QR scanning with manual fallback</Text>
-          <Text style={styles.meta}>• Daily notification scheduling</Text>
+          <Text style={styles.meta}>• Exact-ish next-occurrence notification scheduling with re-arming</Text>
           <Text style={styles.meta}>• Brightness boost + torch-enabled scanner during alarm mode</Text>
         </View>
 
         <View style={sharedStyles.buttonRow}>
           <SecondaryButton label="Back to activation" onPress={onBack} />
-          <PrimaryButton label="Arm daily alarm" onPress={onArmAlarm} />
+          <PrimaryButton label="Arm next alarm" onPress={onArmAlarm} />
           <SecondaryButton label="Disarm" onPress={onDisarmAlarm} />
           <PrimaryButton label="Start demo alarm now" onPress={onStartDemo} />
           <SecondaryButton label="Edit routine again" onPress={onResetRoutine} />

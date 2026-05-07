@@ -1,17 +1,10 @@
 import * as Notifications from 'expo-notifications';
 
+import { ALARM_CHANNEL_ID, buildAlarmChannelSpec, buildOneShotAlarmTrigger } from '../alarm/alarmExperience';
 import { buildDailyAlarmNotificationContent } from './alarmSchedule';
 
-const CHANNEL_ID = 'moverup-alarm-channel';
-
 export async function ensureAlarmNotificationChannel() {
-  await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-    name: 'MoverUp Alarm',
-    importance: Notifications.AndroidImportance.MAX,
-    vibrationPattern: [0, 250, 250, 250],
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    sound: 'default',
-  });
+  await Notifications.setNotificationChannelAsync(ALARM_CHANNEL_ID, buildAlarmChannelSpec());
 }
 
 export async function requestAlarmNotificationPermissions() {
@@ -24,22 +17,17 @@ export async function scheduleDailyAlarmNotification(args: {
   firstStepTitle: string;
   alarmTime: string;
 }) {
-  const [hourString, minuteString] = args.alarmTime.split(':');
   const identifier = await Notifications.scheduleNotificationAsync({
     content: {
       ...buildDailyAlarmNotificationContent(args.routineName, args.firstStepTitle),
       sound: 'default',
       priority: Notifications.AndroidNotificationPriority.MAX,
+      sticky: true,
       data: {
         type: 'daily-alarm',
       },
     },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour: Number(hourString),
-      minute: Number(minuteString),
-      channelId: CHANNEL_ID,
-    },
+    trigger: buildOneShotAlarmTrigger(args.alarmTime),
   });
 
   return identifier;

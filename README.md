@@ -17,7 +17,8 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
 - One alarm routine only
 - Real camera QR scanning via `expo-camera`
 - Manual payload fallback while iterating
-- Daily repeating local notification scheduling via `expo-notifications`
+- Exact-ish next-occurrence local notification scheduling via `expo-notifications`
+- Automatic re-arming of the following occurrence when an alarm notification fires
 - Alarm runtime screen with expected-step QR validation
 - Brightness boost on alarm screen via `expo-brightness`
 - Torch-enabled scanner during alarm flow
@@ -39,7 +40,8 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
    - use live camera scan or manual payload fallback
 4. Schedule screen
    - store one alarm time
-   - arm/disarm a daily notification-based alarm
+   - arm/disarm the next exact-ish alarm notification
+   - automatically re-arm the following occurrence after each ring
    - start demo alarm mode immediately
 5. Alarm screen
    - white-screen alarm UI
@@ -50,7 +52,7 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
 
 ## Important limitations
 
-The current build now implements the product flow, live scanning, and daily local scheduling, but some hard mobile-device behaviors still need deeper Android work:
+The current build now implements the product flow, live scanning, and exact-ish notification scheduling, but some hard mobile-device behaviors still need deeper Android work:
 
 - local notifications are not the same as a guaranteed system alarm clock / exact alarm implementation
 - full background wake reliability across device vendors is not guaranteed yet
@@ -91,7 +93,7 @@ npm run start
 
 ## Next recommended slice
 
-1. Replace notification-based scheduling with a stricter Android alarm/foreground-service strategy.
+1. Replace the current one-shot notification re-arming strategy with a stricter Android alarm/foreground-service strategy.
 2. Add a real alarm audio asset + looping playback engine.
 3. Add stronger brightness / torch / wake-lock handling on a physical Android device.
 4. Test on real hardware across locked-screen and battery-optimization scenarios.

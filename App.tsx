@@ -50,8 +50,31 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const beginFromNotification = () => {
+    const beginFromNotification = async () => {
       const current = configRef.current;
+
+      if (current.isAlarmArmed && current.activationValidated && isValidAlarmTime(current.alarmTime)) {
+        try {
+          const identifier = await scheduleDailyAlarmNotification({
+            routineName: current.routineName,
+            firstStepTitle: current.steps[0]?.title ?? 'Start routine',
+            alarmTime: current.alarmTime,
+          });
+
+          setConfig((previous) => ({
+            ...previous,
+            isAlarmArmed: true,
+            scheduledNotificationId: identifier,
+          }));
+        } catch {
+          setConfig((previous) => ({
+            ...previous,
+            isAlarmArmed: false,
+            scheduledNotificationId: null,
+          }));
+        }
+      }
+
       const nextRuntime = createAlarmRuntimeState({
         routineId: current.routineId,
         steps: current.steps,
@@ -63,13 +86,13 @@ export default function App() {
 
     const received = Notifications.addNotificationReceivedListener((event) => {
       if (event.request.content.data?.type === 'daily-alarm') {
-        beginFromNotification();
+        void beginFromNotification();
       }
     });
 
     const responded = Notifications.addNotificationResponseReceivedListener((response) => {
       if (response.notification.request.content.data?.type === 'daily-alarm') {
-        beginFromNotification();
+        void beginFromNotification();
       }
     });
 
@@ -121,7 +144,7 @@ export default function App() {
       case 'activation':
         return 'First QR scan is required exactly once to prove the printout exists.';
       case 'schedule':
-        return 'One Android-first alarm routine. Arm a daily notification or start the demo alarm now.';
+        return 'One Android-first alarm routine. Arm the next exact-ish notification or start the demo alarm now.';
       case 'alarm':
         return 'Alarm mode';
     }

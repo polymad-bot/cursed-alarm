@@ -7,6 +7,7 @@ import { advanceAlarm, createAlarmRuntimeState, validateAlarmScan } from '../fea
 import { buildQrSheetHtml } from '../features/print/buildQrSheetHtml';
 import { validateActivationScan } from '../features/activation/validateActivationScan';
 import { buildDailyAlarmNotificationContent, getNextOccurrenceFromTimeString, isValidAlarmTime } from '../features/schedule/alarmSchedule';
+import { buildAlarmChannelSpec, buildOneShotAlarmTrigger, buildSnoozeRamp } from '../features/alarm/alarmExperience';
 
 describe('sanitizeRoutineSteps', () => {
   it('keeps required defaults, preserves custom metadata, and caps the routine at 6 steps', () => {
@@ -164,6 +165,27 @@ describe('alarm scheduling helpers', () => {
 
     const wrapped = getNextOccurrenceFromTimeString('07:30', new Date('2026-05-07T07:45:00.000Z'));
     expect(wrapped.toISOString()).toBe('2026-05-08T07:30:00.000Z');
+  });
+
+  it('builds an exactish one-shot trigger for the next occurrence instead of a repeating daily trigger', () => {
+    const trigger = buildOneShotAlarmTrigger('07:30', new Date('2026-05-07T07:45:00.000Z'));
+    expect(trigger.type).toBe('date');
+    expect(trigger.channelId).toBe('moverup-alarm-channel');
+    expect(trigger.date.toISOString()).toBe('2026-05-08T07:30:00.000Z');
+  });
+
+  it('builds aggressive Android channel settings for alarm behavior', () => {
+    const spec = buildAlarmChannelSpec();
+    expect(spec.importance).toBe(7);
+    expect(spec.bypassDnd).toBe(true);
+    expect(spec.audioAttributes?.usage).toBe(4);
+    expect(spec.enableVibrate).toBe(true);
+    expect(spec.vibrationPattern).toEqual([0, 500, 250, 500, 250, 750]);
+  });
+
+  it('builds an alarm volume ramp that reaches full volume quickly', () => {
+    expect(buildSnoozeRamp(0)).toEqual([0.25]);
+    expect(buildSnoozeRamp(5)).toEqual([0.25, 0.45, 0.65, 0.8, 0.9, 1]);
   });
 
   it('builds notification content for the armed routine', () => {
