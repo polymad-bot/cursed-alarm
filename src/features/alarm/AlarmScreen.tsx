@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { AlarmRuntimeState } from '../../types/alarm';
-import { advanceAlarm, validateAlarmScan } from './alarmRuntime';
 import { createStepQrPayload } from '../qr/createStepQrPayload';
+import { CameraScanner } from '../qr/CameraScanner';
+import { useAlarmPresentation } from '../device/useAlarmPresentation';
+import { advanceAlarm, validateAlarmScan } from './alarmRuntime';
 
 type AlarmScreenProps = {
   runtime: AlarmRuntimeState;
@@ -17,6 +19,7 @@ export function AlarmScreen({ runtime, soundName, onRuntimeChange, onReset }: Al
   const [scanValue, setScanValue] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const currentStep = runtime.steps[runtime.currentStepIndex];
+  const { volumeLevel } = useAlarmPresentation(runtime.status === 'ringing');
 
   const expectedPayload = useMemo(() => {
     if (!currentStep) {
@@ -31,15 +34,15 @@ export function AlarmScreen({ runtime, soundName, onRuntimeChange, onReset }: Al
     });
   }, [currentStep, runtime.currentStepIndex, runtime.routineId]);
 
-  const submit = () => {
-    const validation = validateAlarmScan(runtime, scanValue.trim());
+  const submit = (value: string = scanValue) => {
+    const validation = validateAlarmScan(runtime, value.trim());
 
     if (!validation.isValid) {
       setFeedback(validation.reason ?? 'Incorrect QR code.');
       return;
     }
 
-    const next = advanceAlarm(runtime, scanValue.trim(), new Date().toISOString());
+    const next = advanceAlarm(runtime, value.trim(), new Date().toISOString());
     onRuntimeChange(next);
     setScanValue('');
     setScannerOpen(next.status !== 'completed');
@@ -63,7 +66,8 @@ export function AlarmScreen({ runtime, soundName, onRuntimeChange, onReset }: Al
       <View style={styles.topBlock}>
         <Text style={styles.status}>ALARM ACTIVE</Text>
         <Text style={styles.title}>{currentStep?.emoji} {currentStep?.title}</Text>
-        <Text style={styles.subtitle}>Sound: {soundName} · white screen · brightness requested · flashlight requested</Text>
+        <Text style={styles.subtitle}>Sound: {soundName} · brightness boosted · live camera scanner with torch available</Text>
+        <Text style={styles.subtitle}>Simulated alarm ramp: {Math.round(volumeLevel * 100)}%</Text>
         <Text style={styles.subtitle}>Next step due: {runtime.nextStepDueAt ?? 'complete after this scan'}</Text>
       </View>
 
@@ -74,20 +78,20 @@ export function AlarmScreen({ runtime, soundName, onRuntimeChange, onReset }: Al
 
       {scannerOpen ? (
         <View style={styles.scannerSheet}>
-          <Text style={styles.scannerTitle}>QR scanner</Text>
-          <Text style={styles.scannerText}>Camera integration can replace this field; current MVP accepts a scanned/pasted QR payload.</Text>
-          <TextInput
-            multiline
-            onChangeText={setScanValue}
-            placeholder="Paste scanned payload"
-            style={styles.input}
-            value={scanValue}
+          <CameraScanner
+            fallbackValue={scanValue}
+            helperText="Scan the exact QR for the current step. Torch is enabled while the scanner is open."
+            onFallbackValueChange={setScanValue}
+            onScanned={(value) => {
+              setScanValue(value);
+              submit(value);
+            }}
+            onSubmitFallback={() => submit()}
+            title="Alarm scanner"
+            torchEnabled
           />
           {expectedPayload ? <Text style={styles.payload}>{expectedPayload}</Text> : null}
-          {feedback ? <Text style={feedback.includes('Correct') ? styles.success : styles.error}>{feedback}</Text> : null}
-          <Pressable onPress={submit} style={styles.submitButton}>
-            <Text style={styles.submitLabel}>Validate QR</Text>
-          </Pressable>
+          {feedback ? <Text style={feedback.includes('Correct') || feedback.includes('complete') ? styles.success : styles.error}>{feedback}</Text> : null}
         </View>
       ) : null}
 
@@ -146,26 +150,6 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 10,
   },
-  scannerTitle: {
-    color: '#111827',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  scannerText: {
-    color: '#4b5563',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  input: {
-    minHeight: 90,
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: '#ffffff',
-    textAlignVertical: 'top',
-  },
   payload: {
     color: '#6b7280',
     fontSize: 11,
@@ -177,16 +161,6 @@ const styles = StyleSheet.create({
   },
   error: {
     color: '#b91c1c',
-    fontWeight: '700',
-  },
-  submitButton: {
-    backgroundColor: '#111827',
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  submitLabel: {
-    color: '#ffffff',
     fontWeight: '700',
   },
   bottomBar: {

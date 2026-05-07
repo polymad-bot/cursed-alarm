@@ -33,5 +33,7 @@ export const DEFAULT_CONFIG: AlarmConfig = {
   alarmTime: '07:00',
   soundName: 'Classic alarm',
   activationValidated: false,
+  isAlarmArmed: false,
+  scheduledNotificationId: null,
   steps: DEFAULT_STEPS,
 };

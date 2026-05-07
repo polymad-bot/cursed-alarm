@@ -15,9 +15,14 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
 - Printable QR sheet generation via PDF (`expo-print`)
 - First QR activation gate before the alarm can be armed
 - One alarm routine only
+- Real camera QR scanning via `expo-camera`
+- Manual payload fallback while iterating
+- Daily repeating local notification scheduling via `expo-notifications`
 - Alarm runtime screen with expected-step QR validation
+- Brightness boost on alarm screen via `expo-brightness`
+- Torch-enabled scanner during alarm flow
 - AsyncStorage persistence for the saved routine
-- Unit-tested routine + QR validation logic
+- Unit-tested routine + QR validation/scheduling logic
 
 ## Current flow
 
@@ -31,24 +36,27 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
    - generate printable PDF
 3. Activation screen
    - validate the first QR before arming is allowed
+   - use live camera scan or manual payload fallback
 4. Schedule screen
    - store one alarm time
-   - start demo alarm mode
+   - arm/disarm a daily notification-based alarm
+   - start demo alarm mode immediately
 5. Alarm screen
    - white-screen alarm UI
-   - open scanner panel
+   - brightness boost when alarm is active
+   - open scanner panel with torch-enabled camera
    - validate only the currently expected QR code
    - advance through the routine until complete
 
 ## Important limitations
 
-The current build implements the product flow and the validation logic, but some hard mobile-device behaviors are still not wired:
+The current build now implements the product flow, live scanning, and daily local scheduling, but some hard mobile-device behaviors still need deeper Android work:
 
-- real camera QR scanning is still represented by a payload input panel in the MVP UI
-- flashlight auto-on is not yet implemented
-- max brightness escalation is not yet implemented
-- gradual device volume ramp is not yet implemented
-- production-grade background alarm reliability is not yet implemented
+- local notifications are not the same as a guaranteed system alarm clock / exact alarm implementation
+- full background wake reliability across device vendors is not guaranteed yet
+- the current “volume ramp” is only represented as an in-app progression state, not true system alarm-volume control
+- a production alarm audio asset / looping sound engine is not yet wired
+- scanner torch is available while the camera is open, but a broader flashlight strategy may still require extra native work
 
 See `docs/device-capabilities.md` for the Android-native follow-up work.
 
@@ -59,7 +67,11 @@ See `docs/device-capabilities.md` for the Android-native follow-up work.
 - TypeScript
 - AsyncStorage
 - `react-native-qrcode-svg`
+- `expo-camera`
 - `expo-print`
+- `expo-notifications`
+- `expo-brightness`
+- `expo-av`
 - `qrcode`
 - Vitest for logic tests
 
@@ -79,7 +91,7 @@ npm run start
 
 ## Next recommended slice
 
-1. Replace manual QR payload entry with camera scanning.
-2. Add real Android scheduling + background alarm behavior.
-3. Add flashlight / brightness / sound-ramp native integrations.
-4. Test on a physical Android device.
+1. Replace notification-based scheduling with a stricter Android alarm/foreground-service strategy.
+2. Add a real alarm audio asset + looping playback engine.
+3. Add stronger brightness / torch / wake-lock handling on a physical Android device.
+4. Test on real hardware across locked-screen and battery-optimization scenarios.

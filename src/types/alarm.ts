@@ -15,6 +15,8 @@ export type AlarmConfig = {
   alarmTime: string;
   soundName: string;
   activationValidated: boolean;
+  isAlarmArmed: boolean;
+  scheduledNotificationId: string | null;
   steps: AlarmStep[];
 };
 

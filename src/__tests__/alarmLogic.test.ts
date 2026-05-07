@@ -6,6 +6,7 @@ import { createDraftStep, sanitizeRoutineSteps } from '../features/setup/sanitiz
 import { advanceAlarm, createAlarmRuntimeState, validateAlarmScan } from '../features/alarm/alarmRuntime';
 import { buildQrSheetHtml } from '../features/print/buildQrSheetHtml';
 import { validateActivationScan } from '../features/activation/validateActivationScan';
+import { buildDailyAlarmNotificationContent, getNextOccurrenceFromTimeString, isValidAlarmTime } from '../features/schedule/alarmSchedule';
 
 describe('sanitizeRoutineSteps', () => {
   it('keeps required defaults, preserves custom metadata, and caps the routine at 6 steps', () => {
@@ -146,5 +147,28 @@ describe('buildQrSheetHtml', () => {
     expect(html).toContain(DEFAULT_STEPS[0].qrLabel);
     expect(html.match(/data:image\/png;base64/g)?.length).toBe(3);
     expect(html).toContain('Print and tape each QR code');
+  });
+});
+
+describe('alarm scheduling helpers', () => {
+  it('validates alarm time strings', () => {
+    expect(isValidAlarmTime('07:30')).toBe(true);
+    expect(isValidAlarmTime('23:59')).toBe(true);
+    expect(isValidAlarmTime('24:01')).toBe(false);
+    expect(isValidAlarmTime('7:30')).toBe(false);
+  });
+
+  it('calculates the next alarm occurrence from HH:MM', () => {
+    const next = getNextOccurrenceFromTimeString('07:30', new Date('2026-05-07T07:10:00.000Z'));
+    expect(next.toISOString()).toBe('2026-05-07T07:30:00.000Z');
+
+    const wrapped = getNextOccurrenceFromTimeString('07:30', new Date('2026-05-07T07:45:00.000Z'));
+    expect(wrapped.toISOString()).toBe('2026-05-08T07:30:00.000Z');
+  });
+
+  it('builds notification content for the armed routine', () => {
+    const content = buildDailyAlarmNotificationContent('Morning routine', DEFAULT_STEPS[0].title);
+    expect(content.title).toContain('Morning routine');
+    expect(content.body).toContain(DEFAULT_STEPS[0].title);
   });
 });

@@ -11,47 +11,65 @@ Implemented in the current Expo MVP:
 - Runtime step validation using QR payloads
 - One routine only
 - AsyncStorage persistence for the routine config
+- Real QR camera scanning via `expo-camera`
+- Daily repeating local notification scheduling via `expo-notifications`
+- Alarm-screen brightness boost via `expo-brightness`
+- Torch-enabled camera scanner while alarm scanning is open
 
-## Still limited / mocked in JS-only MVP
+## What is now partially implemented
 
 ### 1. Real camera QR scanning
-Current app accepts pasted/scanned payload text in the MVP UI.
+Status: implemented for activation and alarm validation.
 
-Recommended next step:
-- integrate `expo-camera` or another QR scanner package
-- route the scanned barcode text into the same validation functions already implemented
+Notes:
+- Live camera scanning is wired through `expo-camera`.
+- Manual payload entry remains in the UI as a debugging fallback.
 
-### 2. Flashlight auto-on
-This is not currently wired.
+### 2. Flashlight / torch
+Status: partially implemented.
 
-Android-first options:
-- custom dev client / native module
-- Expo-compatible torch control path if available for the chosen scanner library
+Notes:
+- The scanner uses camera torch when the live scanner is open.
+- A broader “force flashlight on for the full alarm screen” behavior may still need native Android work depending on UX requirements.
 
 ### 3. Max brightness on alarm
-This is not currently wired.
+Status: partially implemented.
 
-Recommended path:
-- evaluate Expo brightness support or native Android bridge
-- request permission where needed
-- raise brightness on alarm open and restore on dismiss
+Notes:
+- Alarm mode requests full app brightness via `expo-brightness` and restores it on cleanup when possible.
+- This is app-level brightness behavior, not a guarantee of full system-level control on every device.
 
-### 4. Gradual device volume ramp
-This is not currently wired.
+### 4. Daily alarm scheduling
+Status: partially implemented.
 
-Reason:
-- OS-level media/alarm volume control is platform-sensitive and often restricted from JS-only apps.
+Notes:
+- The app can arm a repeating daily local notification.
+- Notification receipt/response can start the in-app alarm flow.
+- This is useful for MVP testing, but it is not yet equivalent to a production-grade exact alarm clock.
 
-Recommended path:
-- native Android implementation focused on alarm audio channel
-- fallback to in-app audio amplitude ramp if full system control is unavailable
+## Still limited / not production-ready yet
 
 ### 5. True background alarm reliability
-The current app supports the routine model and demo alarm flow, but not production-grade scheduled alarms that survive all device states.
+Still limited.
+
+Reason:
+- Local notifications are not a complete substitute for exact alarms, wake locks, foreground services, and vendor-specific battery-management handling.
 
 Recommended path:
 - Android native scheduling / foreground service strategy
 - verify behavior across locked screen, battery optimization, and app process death
+
+### 6. Gradual device volume ramp
+Still limited.
+
+Reason:
+- OS-level media/alarm volume control is platform-sensitive and often restricted from JS-only apps.
+- Current MVP only models a ramp state in the UI and prepares audio mode best-effort.
+
+Recommended path:
+- native Android implementation focused on alarm audio channel
+- add a packaged alarm sound asset and looping playback engine
+- fallback to in-app audio amplitude ramp if full system control is unavailable
 
 ## Product recommendation
 

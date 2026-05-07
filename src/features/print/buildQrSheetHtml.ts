@@ -1,4 +1,4 @@
-import QRCode from 'qrcode';
+import * as QRCode from 'qrcode';
 
 import type { AlarmStep } from '../../types/alarm';
 import { createStepQrPayload } from '../qr/createStepQrPayload';

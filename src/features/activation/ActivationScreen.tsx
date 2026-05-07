@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
 import type { AlarmConfig } from '../../types/alarm';
 import { createStepQrPayload } from '../qr/createStepQrPayload';
+import { CameraScanner } from '../qr/CameraScanner';
 import { validateActivationScan } from './validateActivationScan';
 import { PrimaryButton, ScreenCard, SecondaryButton, sharedStyles } from '../ui';
 
@@ -29,11 +30,11 @@ export function ActivationScreen({ config, onBack, onActivated }: ActivationScre
   const [scanValue, setScanValue] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const submit = () => {
+  const submit = (value: string = scanValue) => {
     const result = validateActivationScan({
       expectedRoutineId: config.routineId,
       expectedStepId: firstStep.id,
-      scannedValue: scanValue.trim(),
+      scannedValue: value.trim(),
     });
 
     if (!result.isValid) {
@@ -54,7 +55,7 @@ export function ActivationScreen({ config, onBack, onActivated }: ActivationScre
         <Text style={styles.warning}>If you lose the printed sheet later, uninstalling the app is the emergency off-switch.</Text>
         <View style={sharedStyles.buttonRow}>
           <SecondaryButton label="Back to QR sheet" onPress={onBack} />
-          <PrimaryButton label="Validate first QR" onPress={submit} />
+          <PrimaryButton label="Validate first QR" onPress={() => submit()} />
         </View>
       </ScreenCard>
 
@@ -65,13 +66,18 @@ export function ActivationScreen({ config, onBack, onActivated }: ActivationScre
           </View>
         </View>
         <Text style={styles.meta}>Expected label: {firstStep.qrLabel}</Text>
-        <Text style={styles.meta}>In production this input will be replaced by the camera scanner. For now you can paste the QR payload.</Text>
-        <TextInput
-          multiline
-          onChangeText={setScanValue}
-          placeholder="Paste scanned QR payload here"
-          style={[sharedStyles.textInput, styles.scanInput]}
-          value={scanValue}
+        <Text style={styles.meta}>Live camera scanning is now enabled. Manual payload entry remains as a fallback while iterating.</Text>
+        <CameraScanner
+          fallbackValue={scanValue}
+          helperText="Point the camera at the printed first QR. It will auto-submit on scan."
+          onFallbackValueChange={setScanValue}
+          onScanned={(value) => {
+            setScanValue(value);
+            submit(value);
+          }}
+          onSubmitFallback={() => submit()}
+          title="Activation scanner"
+          torchEnabled
         />
         <Text style={styles.payload}>{expectedPayload}</Text>
         {feedback ? <Text style={feedback.startsWith('Activation successful') ? styles.success : styles.error}>{feedback}</Text> : null}
@@ -108,10 +114,6 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     fontSize: 11,
     lineHeight: 16,
-  },
-  scanInput: {
-    minHeight: 96,
-    textAlignVertical: 'top',
   },
   success: {
     color: '#166534',
