@@ -64,7 +64,7 @@ export function SetupScreen({ config, onChange, onContinue, errorMessage }: Setu
             style={sharedStyles.textInput}
             value={config.soundName}
           />
-          <Text style={sharedStyles.helpText}>MVP stores the chosen sound label now; native ringtone picker can be wired next.</Text>
+          <Text style={sharedStyles.helpText}>MVP now plays a bundled looping alarm tone during alarm mode; this label still controls the chosen routine name for future ringtone picker work.</Text>
         </View>
       </ScreenCard>
 

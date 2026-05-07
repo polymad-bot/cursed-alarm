@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Brightness from 'expo-brightness';
 import { Audio } from 'expo-av';
 
-import { buildSnoozeRamp } from '../alarm/alarmExperience';
+import { buildAlarmPlaybackPlan } from '../alarm/alarmPlaybackPlan';
+
+const ALARM_SOUND_ASSET = require('../../../assets/alarm-tone.wav');
 
 export function useAlarmPresentation(isActive: boolean) {
-  const rampLevels = buildSnoozeRamp(5);
+  const playbackPlan = useMemo(() => buildAlarmPlaybackPlan(), []);
+  const rampLevels = playbackPlan.rampLevels;
   const [volumeLevel, setVolumeLevel] = useState(rampLevels[0] ?? 0.25);
   const cleanupRef = useRef<null | (() => Promise<void>)>(null);
 
@@ -20,6 +23,7 @@ export function useAlarmPresentation(isActive: boolean) {
 
     const activate = async () => {
       let restoreBrightness: null | (() => Promise<void>) = null;
+      let sound: Audio.Sound | null = null;
 
       try {
         const currentBrightness = await Brightness.getBrightnessAsync();
@@ -35,11 +39,18 @@ export function useAlarmPresentation(isActive: boolean) {
       try {
         await Audio.setAudioModeAsync({
           playsInSilentModeIOS: true,
-          staysActiveInBackground: false,
+          staysActiveInBackground: true,
           shouldDuckAndroid: false,
         });
+
+        sound = new Audio.Sound();
+        await sound.loadAsync(ALARM_SOUND_ASSET, {
+          shouldPlay: true,
+          isLooping: playbackPlan.shouldLoop,
+          volume: rampLevels[0] ?? 1,
+        });
       } catch {
-        // best-effort only for MVP
+        sound = null;
       }
 
       if (!cancelled) {
@@ -47,13 +58,29 @@ export function useAlarmPresentation(isActive: boolean) {
         setVolumeLevel(rampLevels[rampIndex] ?? 1);
         timer = setInterval(() => {
           rampIndex = Math.min(rampIndex + 1, rampLevels.length - 1);
-          setVolumeLevel(rampLevels[rampIndex] ?? 1);
-        }, 2500);
+          const nextVolume = rampLevels[rampIndex] ?? 1;
+          setVolumeLevel(nextVolume);
+          if (sound) {
+            void sound.setVolumeAsync(nextVolume);
+          }
+        }, playbackPlan.tickMs);
       }
 
       cleanupRef.current = async () => {
         if (timer) {
           clearInterval(timer);
+        }
+        if (sound) {
+          try {
+            await sound.stopAsync();
+          } catch {
+            // ignore cleanup playback errors
+          }
+          try {
+            await sound.unloadAsync();
+          } catch {
+            // ignore cleanup playback errors
+          }
         }
         if (restoreBrightness) {
           await restoreBrightness();

@@ -8,6 +8,7 @@ import { buildQrSheetHtml } from '../features/print/buildQrSheetHtml';
 import { validateActivationScan } from '../features/activation/validateActivationScan';
 import { buildDailyAlarmNotificationContent, getNextOccurrenceFromTimeString, isValidAlarmTime } from '../features/schedule/alarmSchedule';
 import { buildAlarmChannelSpec, buildOneShotAlarmTrigger, buildSnoozeRamp } from '../features/alarm/alarmExperience';
+import { buildAlarmPlaybackPlan, getAlarmRampVolumeAtTick } from '../features/alarm/alarmPlaybackPlan';
 
 describe('sanitizeRoutineSteps', () => {
   it('keeps required defaults, preserves custom metadata, and caps the routine at 6 steps', () => {
@@ -186,6 +187,20 @@ describe('alarm scheduling helpers', () => {
   it('builds an alarm volume ramp that reaches full volume quickly', () => {
     expect(buildSnoozeRamp(0)).toEqual([0.25]);
     expect(buildSnoozeRamp(5)).toEqual([0.25, 0.45, 0.65, 0.8, 0.9, 1]);
+  });
+
+  it('builds an alarm playback plan with a looping local asset and shared ramp levels', () => {
+    const plan = buildAlarmPlaybackPlan();
+    expect(plan.assetModule).toBe('local-alarm-tone');
+    expect(plan.shouldLoop).toBe(true);
+    expect(plan.tickMs).toBe(2500);
+    expect(plan.rampLevels).toEqual([0.25, 0.45, 0.65, 0.8, 0.9, 1]);
+  });
+
+  it('caps requested alarm ramp ticks at the final volume', () => {
+    expect(getAlarmRampVolumeAtTick(0)).toBe(0.25);
+    expect(getAlarmRampVolumeAtTick(3)).toBe(0.8);
+    expect(getAlarmRampVolumeAtTick(999)).toBe(1);
   });
 
   it('builds notification content for the armed routine', () => {

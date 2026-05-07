@@ -12,8 +12,9 @@ Implemented in the current Expo MVP:
 - One routine only
 - AsyncStorage persistence for the routine config
 - Real QR camera scanning via `expo-camera`
-- Daily repeating local notification scheduling via `expo-notifications`
+- Exact-ish next-occurrence local notification scheduling via `expo-notifications`
 - Alarm-screen brightness boost via `expo-brightness`
+- Bundled looping alarm tone playback with in-app volume ramp via `expo-av`
 - Torch-enabled camera scanner while alarm scanning is open
 
 ## What is now partially implemented
@@ -39,17 +40,25 @@ Notes:
 - Alarm mode requests full app brightness via `expo-brightness` and restores it on cleanup when possible.
 - This is app-level brightness behavior, not a guarantee of full system-level control on every device.
 
-### 4. Daily alarm scheduling
+### 4. Exact-ish alarm scheduling
 Status: partially implemented.
 
 Notes:
-- The app can arm a repeating daily local notification.
-- Notification receipt/response can start the in-app alarm flow.
+- The app arms the next local notification occurrence as a one-shot date trigger.
+- When an alarm notification fires, the app re-arms the following occurrence.
 - This is useful for MVP testing, but it is not yet equivalent to a production-grade exact alarm clock.
 
 ## Still limited / not production-ready yet
 
-### 5. True background alarm reliability
+### 5. Bundled alarm audio playback
+Status: partially implemented.
+
+Notes:
+- Alarm mode now starts a bundled looping `.wav` tone through `expo-av`.
+- The in-app volume follows the shared ramp plan used by the UI state.
+- This is still not a user-selectable ringtone picker or true system alarm-channel volume strategy.
+
+### 6. True background alarm reliability
 Still limited.
 
 Reason:
@@ -59,12 +68,12 @@ Recommended path:
 - Android native scheduling / foreground service strategy
 - verify behavior across locked screen, battery optimization, and app process death
 
-### 6. Gradual device volume ramp
+### 7. Gradual device volume ramp
 Still limited.
 
 Reason:
 - OS-level media/alarm volume control is platform-sensitive and often restricted from JS-only apps.
-- Current MVP only models a ramp state in the UI and prepares audio mode best-effort.
+- Current MVP now ramps bundled in-app playback volume, but still does not control the true system alarm/media volume.
 
 Recommended path:
 - native Android implementation focused on alarm audio channel
