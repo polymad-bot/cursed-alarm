@@ -1,132 +1,177 @@
-import type { ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
-import {
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
 
-type AlarmStep = {
-  id: number;
-  title: string;
-  delayLabel: string;
-  qrPlacement: string;
-};
+import { DEFAULT_CONFIG } from './src/data/defaultSteps';
+import { ActivationScreen } from './src/features/activation/ActivationScreen';
+import { AlarmScreen } from './src/features/alarm/AlarmScreen';
+import { createAlarmRuntimeState } from './src/features/alarm/alarmRuntime';
+import { PrintSheetScreen } from './src/features/print/PrintSheetScreen';
+import { ScheduleScreen } from './src/features/schedule/ScheduleScreen';
+import { SetupScreen } from './src/features/setup/SetupScreen';
+import { sanitizeRoutineSteps } from './src/features/setup/sanitizeRoutineSteps';
+import type { AlarmConfig, AlarmRuntimeState } from './src/types/alarm';
 
-const defaultSteps: AlarmStep[] = [
-  {
-    id: 1,
-    title: 'Enter the shower',
-    delayLabel: 'Alarm step 1: immediately after alarm starts',
-    qrPlacement: 'Tape QR code to the shower door',
-  },
-  {
-    id: 2,
-    title: 'Wash face and brush teeth',
-    delayLabel: 'Alarm step 2: 1 minute later',
-    qrPlacement: 'Tape QR code to the mirror',
-  },
-  {
-    id: 3,
-    title: 'Prepare breakfast',
-    delayLabel: 'Alarm step 3: 3 minutes later',
-    qrPlacement: 'Tape QR code to the fridge',
-  },
-];
+const STORAGE_KEY = 'moverup-alarm/config-v1';
 
-const customStepIdeas = [
-  'Take vitamins',
-  'Make the bed',
-  'Walk outside',
-];
-
-const alarmRules = [
-  'Full white alarm screen with max brightness intent',
-  'Tiny camera button to scan the required QR code',
-  'Sound ramps up gradually until the correct QR is scanned',
-  'Flashlight turns on automatically for dark rooms',
-  'Alarm stays active until QR is scanned or app is uninstalled',
-];
+type AppScreen = 'setup' | 'print' | 'activation' | 'schedule' | 'alarm';
 
 export default function App() {
+  const [config, setConfig] = useState<AlarmConfig>(DEFAULT_CONFIG);
+  const [screen, setScreen] = useState<AppScreen>('setup');
+  const [runtime, setRuntime] = useState<AlarmRuntimeState | null>(null);
+  const [setupError, setSetupError] = useState<string | null>(null);
+  const [pdfUri, setPdfUri] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          setHydrated(true);
+          return;
+        }
+
+        const parsed = JSON.parse(raw) as AlarmConfig;
+        setConfig(parsed);
+        setScreen(parsed.activationValidated ? 'schedule' : 'setup');
+      } catch {
+        setScreen('setup');
+      } finally {
+        setHydrated(true);
+      }
+    };
+
+    void load();
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+
+    void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+  }, [config, hydrated]);
+
+  const subtitle = useMemo(() => {
+    switch (screen) {
+      case 'setup':
+        return 'Define the wake-up steps, timing, emojis, and printable QR labels.';
+      case 'print':
+        return 'Generate the QR sheet before the routine can be armed.';
+      case 'activation':
+        return 'First QR scan is required exactly once to prove the printout exists.';
+      case 'schedule':
+        return 'One Android-first alarm routine. Start the demo alarm when ready.';
+      case 'alarm':
+        return 'Alarm mode';
+    }
+  }, [screen]);
+
+  const continueFromSetup = () => {
+    try {
+      const steps = sanitizeRoutineSteps(config.steps);
+      const nextConfig: AlarmConfig = {
+        ...config,
+        steps,
+        routineId: `routine-${Date.now()}`,
+        activationValidated: false,
+      };
+      setConfig(nextConfig);
+      setSetupError(null);
+      setScreen('print');
+    } catch (error) {
+      setSetupError(error instanceof Error ? error.message : 'Fix the step configuration before continuing.');
+    }
+  };
+
+  const activateRoutine = () => {
+    setConfig((current) => ({ ...current, activationValidated: true }));
+    setScreen('schedule');
+  };
+
+  const startAlarm = () => {
+    const nextRuntime = createAlarmRuntimeState({
+      routineId: config.routineId,
+      steps: config.steps,
+      startedAt: new Date().toISOString(),
+    });
+    setRuntime(nextRuntime);
+    setScreen('alarm');
+  };
+
+  const resetToSchedule = () => {
+    setRuntime(null);
+    setScreen('schedule');
+  };
+
+  const resetToSetup = () => {
+    setRuntime(null);
+    setConfig((current) => ({ ...current, activationValidated: false }));
+    setScreen('setup');
+  };
+
+  if (!hydrated) {
+    return (
+      <SafeAreaView style={styles.loadingScreen}>
+        <ActivityIndicator size="large" color="#2563eb" />
+        <Text style={styles.loadingText}>Loading alarm routine…</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (screen === 'alarm' && runtime) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <AlarmScreen onReset={resetToSchedule} onRuntimeChange={setRuntime} runtime={runtime} soundName={config.soundName} />
+      </>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.eyebrow}>MoverUp / QR Alarm MVP</Text>
-        <Text style={styles.title}>Wake up by moving through real-world checkpoints.</Text>
-        <Text style={styles.subtitle}>
-          Initial product scaffold for a React Native app that forces wake-up tasks
-          through printed QR codes.
-        </Text>
+        <Text style={styles.eyebrow}>MoverUp Alarm · Android-first MVP</Text>
+        <Text style={styles.title}>{config.routineName}</Text>
+        <Text style={styles.subtitle}>{subtitle}</Text>
 
-        <Section title="Onboarding flow">
-          <Bullet text="Setup screen starts with 3 predefined actions and allows custom steps up to 6 total." />
-          <Bullet text="App generates one printable A4/PDF sheet with QR codes for each step." />
-          <Bullet text="User must scan the first QR once during setup to prove the codes were printed." />
-          <Bullet text="App warns the user that losing the QR sheet means uninstalling to stop the alarm." />
-        </Section>
+        {screen === 'setup' ? (
+          <SetupScreen config={config} errorMessage={setupError} onChange={setConfig} onContinue={continueFromSetup} />
+        ) : null}
 
-        <Section title="Default wake-up steps">
-          {defaultSteps.map((step) => (
-            <View key={step.id} style={styles.stepCard}>
-              <Text style={styles.stepNumber}>Step {step.id}</Text>
-              <Text style={styles.stepTitle}>{step.title}</Text>
-              <Text style={styles.stepMeta}>{step.delayLabel}</Text>
-              <Text style={styles.stepMeta}>{step.qrPlacement}</Text>
-            </View>
-          ))}
-        </Section>
+        {screen === 'print' ? (
+          <PrintSheetScreen
+            config={config}
+            onBack={() => setScreen('setup')}
+            onContinue={() => setScreen('activation')}
+            onPdfCreated={setPdfUri}
+            pdfUri={pdfUri}
+          />
+        ) : null}
 
-        <Section title="Custom step ideas">
-          {customStepIdeas.map((idea) => (
-            <View key={idea} style={styles.tag}>
-              <Text style={styles.tagText}>{idea}</Text>
-            </View>
-          ))}
-        </Section>
+        {screen === 'activation' ? (
+          <ActivationScreen config={config} onActivated={activateRoutine} onBack={() => setScreen('print')} />
+        ) : null}
 
-        <Section title="Alarm behavior">
-          {alarmRules.map((rule) => (
-            <Bullet key={rule} text={rule} />
-          ))}
-        </Section>
+        {screen === 'schedule' ? (
+          <ScheduleScreen
+            config={config}
+            onBack={() => setScreen('activation')}
+            onChange={setConfig}
+            onResetRoutine={resetToSetup}
+            onStartDemo={startAlarm}
+          />
+        ) : null}
 
-        <View style={styles.warningBox}>
-          <Text style={styles.warningTitle}>Important product warning</Text>
-          <Text style={styles.warningText}>
-            Native alarm scheduling, forced audio, brightness escalation, and flashlight
-            control will need platform-specific implementation and careful Android/iOS
-            permission handling.
-          </Text>
+        <View style={styles.footerNote}>
+          <Text style={styles.footerText}>Known limitation: true background alarm reliability, flashlight auto-on, brightness escalation, and system-volume ramp still need deeper Android-native integration.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
-  );
-}
-
-type SectionProps = {
-  title: string;
-  children: ReactNode;
-};
-
-function Section({ title, children }: SectionProps) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={styles.sectionBody}>{children}</View>
-    </View>
-  );
-}
-
-function Bullet({ text }: { text: string }) {
-  return (
-    <View style={styles.bulletRow}>
-      <Text style={styles.bulletDot}>•</Text>
-      <Text style={styles.bulletText}>{text}</Text>
-    </View>
   );
 }
 
@@ -137,7 +182,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 20,
-    gap: 20,
+    gap: 18,
   },
   eyebrow: {
     color: '#5f6c7b',
@@ -150,100 +195,32 @@ const styles = StyleSheet.create({
     color: '#111827',
     fontSize: 30,
     fontWeight: '800',
-    lineHeight: 36,
   },
   subtitle: {
     color: '#4b5563',
     fontSize: 16,
     lineHeight: 24,
   },
-  section: {
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
+  footerNote: {
+    backgroundColor: '#111827',
+    borderRadius: 18,
     padding: 16,
-    gap: 12,
-    shadowColor: '#111827',
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
+    marginBottom: 24,
   },
-  sectionTitle: {
-    color: '#111827',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  sectionBody: {
-    gap: 10,
-  },
-  bulletRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  bulletDot: {
-    color: '#2563eb',
-    fontSize: 18,
-    lineHeight: 22,
-  },
-  bulletText: {
-    flex: 1,
-    color: '#374151',
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  stepCard: {
-    borderWidth: 1,
-    borderColor: '#dbe2ea',
-    borderRadius: 16,
-    padding: 14,
-    gap: 6,
-    backgroundColor: '#fbfdff',
-  },
-  stepNumber: {
-    color: '#2563eb',
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
-  },
-  stepTitle: {
-    color: '#111827',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  stepMeta: {
-    color: '#4b5563',
-    fontSize: 14,
+  footerText: {
+    color: '#d1d5db',
+    fontSize: 13,
     lineHeight: 20,
   },
-  tag: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#e5efff',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  loadingScreen: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: '#f4f6f8',
   },
-  tagText: {
-    color: '#1d4ed8',
+  loadingText: {
+    color: '#4b5563',
     fontSize: 14,
-    fontWeight: '600',
-  },
-  warningBox: {
-    borderRadius: 20,
-    padding: 16,
-    backgroundColor: '#111827',
-    gap: 8,
-    marginBottom: 32,
-  },
-  warningTitle: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  warningText: {
-    color: '#d1d5db',
-    fontSize: 14,
-    lineHeight: 21,
   },
 });

@@ -1,72 +1,85 @@
 # MoverUp Alarm
 
-React Native / Expo starter for a QR-driven alarm clock that forces the user to complete real-world wake-up steps.
+Android-first React Native / Expo starter for a QR-driven alarm clock that forces the user to complete real-world wake-up steps.
 
-## Product summary
+## Implemented in this MVP
 
-The app flow from the attached spec:
+- Setup flow with 3 predefined steps:
+  - Enter the shower
+  - Wash face and brush teeth
+  - Prepare breakfast
+- Custom steps up to 6 total
+- Per-step custom delay in seconds
+- Per-step emoji/icon
+- Per-step custom QR label text
+- Printable QR sheet generation via PDF (`expo-print`)
+- First QR activation gate before the alarm can be armed
+- One alarm routine only
+- Alarm runtime screen with expected-step QR validation
+- AsyncStorage persistence for the saved routine
+- Unit-tested routine + QR validation logic
 
-1. First launch opens a setup flow.
-2. Setup starts with 3 predefined actions:
-   - Enter the shower
-   - Wash face and brush teeth
-   - Prepare breakfast
-3. User can customize the routine and add more steps up to 6 total.
-4. Each step is represented by a QR code that must be physically scanned to dismiss or advance the alarm.
-5. The app generates a printable A4/PDF page containing all QR codes.
-6. The user must scan the first QR once during setup to activate the alarm system.
-7. Alarm UI should be a bright white screen with sound escalation, flashlight support, and QR scanning.
-8. If the QR codes are unavailable, the user must uninstall the app to stop the alarm.
+## Current flow
 
-## Current status
+1. Setup screen
+   - edit routine name
+   - choose alarm sound label
+   - edit predefined steps
+   - add/remove custom steps
+2. Printable QR sheet screen
+   - preview each QR code
+   - generate printable PDF
+3. Activation screen
+   - validate the first QR before arming is allowed
+4. Schedule screen
+   - store one alarm time
+   - start demo alarm mode
+5. Alarm screen
+   - white-screen alarm UI
+   - open scanner panel
+   - validate only the currently expected QR code
+   - advance through the routine until complete
 
-Initial scaffold completed:
-- Expo + React Native TypeScript app created
-- GitHub repo created: `polymad-bot/moverup-alarm`
-- `App.tsx` replaced with an MVP concept screen summarizing core flows and constraints
-- implementation plan added under `docs/plans/`
+## Important limitations
 
-## Recommended architecture
+The current build implements the product flow and the validation logic, but some hard mobile-device behaviors are still not wired:
 
-- **App shell:** Expo Router or plain React Navigation
-- **State:** Zustand or Redux Toolkit for alarm config + runtime state
-- **Persistence:** AsyncStorage + secure storage for alarm activation state
-- **QR scanning:** `expo-camera` or `expo-barcode-scanner`
-- **PDF/print:** `expo-print` + generated HTML template
-- **Brightness / flashlight / alarm behavior:** likely requires native modules or Expo-compatible packages; Android-first is more realistic for strict alarm behavior
-- **Notifications / scheduling:** `expo-notifications` for MVP, but exact alarm-clock-grade behavior may require native Android work
+- real camera QR scanning is still represented by a payload input panel in the MVP UI
+- flashlight auto-on is not yet implemented
+- max brightness escalation is not yet implemented
+- gradual device volume ramp is not yet implemented
+- production-grade background alarm reliability is not yet implemented
 
-## Important feasibility notes
+See `docs/device-capabilities.md` for the Android-native follow-up work.
 
-This product touches OS-level behaviors that mobile platforms limit heavily:
+## Tech choices
 
-- **iOS** may not allow the full "unstoppable until QR scan" behavior.
-- **Flashlight auto-on**, **max brightness**, **volume ramp**, and **reliable background alarm** are all platform-sensitive.
-- The strictest version of this app is much more feasible on **Android first**.
-
-## Suggested milestones
-
-1. Build onboarding and step editor.
-2. Generate QR payloads and printable PDF sheet.
-3. Require first QR scan to arm alarms.
-4. Build alarm runtime screen with QR validation.
-5. Add scheduling and local persistence.
-6. Add Android-specific brightness / torch behavior.
-7. Evaluate iOS fallback behavior.
+- Expo
+- React Native
+- TypeScript
+- AsyncStorage
+- `react-native-qrcode-svg`
+- `expo-print`
+- `qrcode`
+- Vitest for logic tests
 
 ## Local commands
 
 ```bash
 cd /home/polymad/projects/moverup-alarm
 npm install
+npm test
+npm run typecheck
 npm run start
-npm run web
-npx tsc --noEmit
 ```
 
-## Open questions
+## Repo
 
-1. Android-only first, or do you want iOS in scope from day one?
-2. Should custom QR codes be printable with labels/icons?
-3. Do you want multiple alarms or just one daily routine for MVP?
-4. Should the QR payloads be user-specific/secret, or simple local tokens?
+- GitHub: `https://github.com/polymad-bot/moverup-alarm`
+
+## Next recommended slice
+
+1. Replace manual QR payload entry with camera scanning.
+2. Add real Android scheduling + background alarm behavior.
+3. Add flashlight / brightness / sound-ramp native integrations.
+4. Test on a physical Android device.

@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+
+import { DEFAULT_STEPS } from '../data/defaultSteps';
+import { createStepQrPayload, parseStepQrPayload } from '../features/qr/createStepQrPayload';
+import { createDraftStep, sanitizeRoutineSteps } from '../features/setup/sanitizeRoutineSteps';
+import { advanceAlarm, createAlarmRuntimeState, validateAlarmScan } from '../features/alarm/alarmRuntime';
+import { buildQrSheetHtml } from '../features/print/buildQrSheetHtml';
+import { validateActivationScan } from '../features/activation/validateActivationScan';
+
+describe('sanitizeRoutineSteps', () => {
+  it('keeps required defaults, preserves custom metadata, and caps the routine at 6 steps', () => {
+    const steps = sanitizeRoutineSteps([
+      createDraftStep({ id: 'step-1', title: 'Shower', delaySeconds: 0 }),
+      createDraftStep({ id: 'step-2', title: 'Brush', delaySeconds: 60 }),
+      createDraftStep({ id: 'step-3', title: 'Breakfast', delaySeconds: 180 }),
+      createDraftStep({ title: 'Vitamins', emoji: '💊', qrLabel: 'Supplements', delaySeconds: 240 }),
+      createDraftStep({ title: 'Make bed', emoji: '🛏️', qrLabel: 'Bed done', delaySeconds: 300 }),
+      createDraftStep({ title: 'Walk', emoji: '🚶', qrLabel: 'Outside', delaySeconds: 420 }),
+      createDraftStep({ title: 'Should be dropped', delaySeconds: 480 }),
+    ]);
+
+    expect(steps).toHaveLength(6);
+    expect(steps[3]).toMatchObject({ title: 'Vitamins', emoji: '💊', qrLabel: 'Supplements' });
+    expect(steps[5].title).toBe('Walk');
+  });
+
+  it('rejects blank step titles and negative delays', () => {
+    expect(() =>
+      sanitizeRoutineSteps([
+        createDraftStep({ id: 'step-1', title: ' ', delaySeconds: 0 }),
+        ...DEFAULT_STEPS.slice(1),
+      ]),
+    ).toThrow(/title/i);
+
+    expect(() =>
+      sanitizeRoutineSteps([
+        createDraftStep({ id: 'step-1', title: 'Wake', delaySeconds: -5 }),
+        ...DEFAULT_STEPS.slice(1),
+      ]),
+    ).toThrow(/delay/i);
+  });
+});
+
+describe('QR payloads and activation', () => {
+  it('creates stable QR payloads that can be parsed and validated', () => {
+    const payload = createStepQrPayload({
+      routineId: 'routine-1',
+      stepId: 'step-2',
+      stepIndex: 1,
+      qrLabel: 'Mirror check',
+    });
+
+    expect(parseStepQrPayload(payload)).toMatchObject({
+      routineId: 'routine-1',
+      stepId: 'step-2',
+      stepIndex: 1,
+      qrLabel: 'Mirror check',
+    });
+
+    const result = validateActivationScan({
+      expectedRoutineId: 'routine-1',
+      expectedStepId: 'step-2',
+      scannedValue: payload,
+    });
+
+    expect(result.isValid).toBe(true);
+  });
+
+  it('rejects scans from a different routine', () => {
+    const payload = createStepQrPayload({
+      routineId: 'routine-2',
+      stepId: 'step-2',
+      stepIndex: 1,
+      qrLabel: 'Mirror check',
+    });
+
+    const result = validateActivationScan({
+      expectedRoutineId: 'routine-1',
+      expectedStepId: 'step-2',
+      scannedValue: payload,
+    });
+
+    expect(result.isValid).toBe(false);
+    expect(result.reason).toMatch(/routine/i);
+  });
+});
+
+describe('alarm runtime progression', () => {
+  it('only advances when the expected step QR is scanned', () => {
+    const runtime = createAlarmRuntimeState({
+      routineId: 'routine-1',
+      steps: DEFAULT_STEPS,
+      startedAt: '2026-05-07T12:00:00.000Z',
+    });
+
+    const wrongScan = createStepQrPayload({
+      routineId: 'routine-1',
+      stepId: 'step-2',
+      stepIndex: 1,
+      qrLabel: 'Mirror',
+    });
+
+    expect(validateAlarmScan(runtime, wrongScan).isValid).toBe(false);
+
+    const correctScan = createStepQrPayload({
+      routineId: 'routine-1',
+      stepId: 'step-1',
+      stepIndex: 0,
+      qrLabel: DEFAULT_STEPS[0].qrLabel,
+    });
+
+    const validation = validateAlarmScan(runtime, correctScan);
+    expect(validation.isValid).toBe(true);
+
+    const next = advanceAlarm(runtime, correctScan, '2026-05-07T12:01:00.000Z');
+    expect(next.currentStepIndex).toBe(1);
+    expect(next.status).toBe('ringing');
+
+    const final1 = advanceAlarm(next, createStepQrPayload({
+      routineId: 'routine-1',
+      stepId: 'step-2',
+      stepIndex: 1,
+      qrLabel: DEFAULT_STEPS[1].qrLabel,
+    }), '2026-05-07T12:02:00.000Z');
+    const final2 = advanceAlarm(final1, createStepQrPayload({
+      routineId: 'routine-1',
+      stepId: 'step-3',
+      stepIndex: 2,
+      qrLabel: DEFAULT_STEPS[2].qrLabel,
+    }), '2026-05-07T12:03:00.000Z');
+
+    expect(final2.status).toBe('completed');
+    expect(final2.completedStepIds).toEqual(['step-1', 'step-2', 'step-3']);
+  });
+});
+
+describe('buildQrSheetHtml', () => {
+  it('renders up to 6 QR slots with labels for printing', async () => {
+    const html = await buildQrSheetHtml({
+      routineName: 'Morning routine',
+      steps: DEFAULT_STEPS,
+      routineId: 'routine-1',
+    });
+
+    expect(html).toContain('Morning routine');
+    expect(html).toContain(DEFAULT_STEPS[0].qrLabel);
+    expect(html.match(/data:image\/png;base64/g)?.length).toBe(3);
+    expect(html).toContain('Print and tape each QR code');
+  });
+});
