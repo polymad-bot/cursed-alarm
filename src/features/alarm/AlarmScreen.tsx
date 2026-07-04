@@ -1,215 +1,502 @@
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import * as Haptics from "expo-haptics";
 
-import type { AlarmRuntimeState } from '../../types/alarm';
-import { createStepQrPayload } from '../qr/createStepQrPayload';
-import { CameraScanner } from '../qr/CameraScanner';
-import { useAlarmPresentation } from '../device/useAlarmPresentation';
-import { advanceAlarm, validateAlarmScan } from './alarmRuntime';
+import type { AlarmRuntimeState } from "../../types/alarm";
+import { STEP_QR_PAYLOADS } from "../../data/defaultSteps";
+import { useAlarmPresentation } from "../device/useAlarmPresentation";
+import { advanceAlarm, validateAlarmScan } from "./alarmRuntime";
+import { Colors } from "../ui";
 
 type AlarmScreenProps = {
-  runtime: AlarmRuntimeState;
-  soundName: string;
-  onRuntimeChange: (next: AlarmRuntimeState) => void;
-  onReset: () => void;
+    runtime: AlarmRuntimeState;
+    soundName: string;
+    onRuntimeChange: (next: AlarmRuntimeState) => void;
+    onReset: () => void;
 };
 
 export function AlarmScreen({ runtime, soundName, onRuntimeChange, onReset }: AlarmScreenProps) {
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [scanValue, setScanValue] = useState('');
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const currentStep = runtime.steps[runtime.currentStepIndex];
-  const { volumeLevel } = useAlarmPresentation(runtime.status === 'ringing');
+    const [feedback, setFeedback] = useState<string | null>(null);
+    const [hasScanned, setHasScanned] = useState(false);
+    const [permission, requestPermission] = useCameraPermissions();
+    const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const expectedPayload = useMemo(() => {
-    if (!currentStep) {
-      return null;
-    }
+    const currentStep = runtime.steps[runtime.currentStepIndex];
+    const { volumeLevel } = useAlarmPresentation(runtime.status === "ringing", soundName);
 
-    return createStepQrPayload({
-      routineId: runtime.routineId,
-      stepId: currentStep.id,
-      stepIndex: runtime.currentStepIndex,
-      qrLabel: currentStep.qrLabel,
-    });
-  }, [currentStep, runtime.currentStepIndex, runtime.routineId]);
+    // Request camera permission as soon as alarm fires
+    useEffect(() => {
+        if (!permission?.granted) void requestPermission();
+    }, []);
 
-  const submit = (value: string = scanValue) => {
-    const validation = validateAlarmScan(runtime, value.trim());
+    const showFeedback = useCallback((msg: string) => {
+        setFeedback(msg);
+        if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+        feedbackTimer.current = setTimeout(() => setFeedback(null), 2200);
+    }, []);
 
-    if (!validation.isValid) {
-      setFeedback(validation.reason ?? 'Incorrect QR code.');
-      return;
-    }
+    // Transition "waiting" → "ringing" when nextStepDueAt arrives
+    useEffect(() => {
+        if (runtime.status !== "waiting" || !runtime.nextStepDueAt) return;
+        const delay = Math.max(0, new Date(runtime.nextStepDueAt).getTime() - Date.now());
+        const timer = setTimeout(() => {
+            onRuntimeChange({ ...runtime, status: "ringing" });
+        }, delay);
+        return () => clearTimeout(timer);
+    }, [runtime.status, runtime.nextStepDueAt]);
 
-    const next = advanceAlarm(runtime, value.trim(), new Date().toISOString());
-    onRuntimeChange(next);
-    setScanValue('');
-    setScannerOpen(next.status !== 'completed');
-    setFeedback(next.status === 'completed' ? 'Routine complete. Alarm dismissed.' : 'Correct QR. Move to the next checkpoint.');
-  };
+    const handleScanned = useCallback(
+        ({ data }: { data: string }) => {
+            if (hasScanned) return;
+            setHasScanned(true);
 
-  if (runtime.status === 'completed') {
-    return (
-      <View style={styles.completedScreen}>
-        <Text style={styles.completedTitle}>Alarm dismissed</Text>
-        <Text style={styles.completedSubtitle}>Completed steps: {runtime.completedStepIds.length}</Text>
-        <Pressable onPress={onReset} style={styles.resetButton}>
-          <Text style={styles.resetLabel}>Return to schedule</Text>
-        </Pressable>
-      </View>
+            const validation = validateAlarmScan(runtime, data.trim());
+            if (!validation.isValid) {
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+                showFeedback(validation.reason ?? "Wrong QR — try again.");
+                setTimeout(() => setHasScanned(false), 1200);
+                return;
+            }
+
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            const next = advanceAlarm(runtime, data.trim(), new Date().toISOString());
+            onRuntimeChange(next);
+            setTimeout(() => setHasScanned(false), 800);
+        },
+        [hasScanned, runtime, onRuntimeChange, showFeedback],
     );
-  }
 
-  return (
-    <View style={styles.screen}>
-      <View style={styles.topBlock}>
-        <Text style={styles.status}>ALARM ACTIVE</Text>
-        <Text style={styles.title}>{currentStep?.emoji} {currentStep?.title}</Text>
-        <Text style={styles.subtitle}>Sound: {soundName} · screen awake + brightness boosted · live camera scanner with torch available</Text>
-        <Text style={styles.subtitle}>Alarm playback ramp: {Math.round(volumeLevel * 100)}%</Text>
-        <Text style={styles.subtitle}>Next step due: {runtime.nextStepDueAt ?? 'complete after this scan'}</Text>
-      </View>
+    // ── Completed screen ──────────────────────────────────────────────────────
+    if (runtime.status === "completed") {
+        return (
+            <View style={styles.completedScreen}>
+                <Text style={styles.completedEmoji}>🌅</Text>
+                <Text style={styles.completedTitle}>Good morning.</Text>
+                <Text style={styles.completedSub}>All {runtime.completedStepIds.length} steps completed.</Text>
+                <Pressable onPress={onReset} style={styles.completedButton}>
+                    <Text style={styles.completedButtonLabel}>Back to schedule</Text>
+                </Pressable>
+            </View>
+        );
+    }
 
-      <View style={styles.middleBlock}>
-        <Text style={styles.stepLabel}>Scan label: {currentStep?.qrLabel}</Text>
-        <Text style={styles.stepLabel}>Completed: {runtime.completedStepIds.length}/{runtime.steps.length}</Text>
-      </View>
+    // ── Waiting screen (between steps) ────────────────────────────────────────
+    if (runtime.status === "waiting") {
+        const nextStep = runtime.steps[runtime.currentStepIndex];
+        return (
+            <View style={styles.waitingScreen}>
+                <Text style={styles.waitingEmoji}>{nextStep?.emoji}</Text>
+                <Text style={styles.waitingLabel}>NEXT ALARM</Text>
+                <Text style={styles.waitingStep}>{nextStep?.title}</Text>
+                {runtime.nextStepDueAt ? (
+                    <Text style={styles.waitingTime}>
+                        Rings at{" "}
+                        {new Date(runtime.nextStepDueAt).toLocaleTimeString(undefined, {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                        })}
+                    </Text>
+                ) : null}
+                <Pressable onPress={onReset} style={styles.devExit}>
+                    <Text style={styles.devExitLabel}>Developer exit</Text>
+                </Pressable>
+            </View>
+        );
+    }
 
-      {scannerOpen ? (
-        <View style={styles.scannerSheet}>
-          <CameraScanner
-            fallbackValue={scanValue}
-            helperText="Scan the exact QR for the current step. Torch is enabled while the scanner is open."
-            onFallbackValueChange={setScanValue}
-            onScanned={(value) => {
-              setScanValue(value);
-              submit(value);
-            }}
-            onSubmitFallback={() => submit()}
-            title="Alarm scanner"
-            torchEnabled
-          />
-          {expectedPayload ? <Text style={styles.payload}>{expectedPayload}</Text> : null}
-          {feedback ? <Text style={feedback.includes('Correct') || feedback.includes('complete') ? styles.success : styles.error}>{feedback}</Text> : null}
+    // ── Active alarm screen ───────────────────────────────────────────────────
+    const stepsTotal = runtime.steps.length;
+    const stepsDone = runtime.completedStepIds.length;
+    const volumePct = Math.round(volumeLevel * 100);
+
+    return (
+        <View style={styles.screen}>
+            {/* Top strip — progress */}
+            <View style={styles.progressStrip}>
+                {runtime.steps.map((step, i) => (
+                    <View
+                        key={step.id}
+                        style={[
+                            styles.progressDot,
+                            i < stepsDone && styles.progressDotDone,
+                            i === stepsDone && styles.progressDotActive,
+                        ]}
+                    >
+                        {i < stepsDone ? (
+                            <Text style={styles.progressDotCheck}>✓</Text>
+                        ) : (
+                            <Text style={styles.progressDotNum}>{i + 1}</Text>
+                        )}
+                    </View>
+                ))}
+                <Text style={styles.progressLabel}>
+                    {stepsDone}/{stepsTotal} steps
+                </Text>
+            </View>
+
+            {/* Big step block */}
+            <View style={styles.stepBlock}>
+                <Text style={styles.alarmLabel}>ALARM ACTIVE</Text>
+                <Text style={styles.stepEmoji}>{currentStep?.emoji}</Text>
+                <Text style={styles.stepTitle}>{currentStep?.title}</Text>
+                <Text style={styles.stepLocation}>
+                    Go to: <Text style={styles.stepLocationBold}>{currentStep?.qrLabel}</Text>
+                </Text>
+                {runtime.nextStepDueAt && stepsDone > 0 ? (
+                    <Text style={styles.stepTiming}>
+                        Next step opens at{" "}
+                        {new Date(runtime.nextStepDueAt).toLocaleTimeString(undefined, {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                        })}
+                    </Text>
+                ) : null}
+            </View>
+
+            {/* Live camera — full width, always visible */}
+            <View style={styles.cameraBlock}>
+                {permission?.granted ? (
+                    <CameraView
+                        barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                        enableTorch
+                        onBarcodeScanned={handleScanned}
+                        style={styles.camera}
+                    >
+                        {/* Scan reticle */}
+                        <View style={styles.reticleOuter}>
+                            <View style={styles.reticle}>
+                                <View style={[styles.corner, styles.cornerTL]} />
+                                <View style={[styles.corner, styles.cornerTR]} />
+                                <View style={[styles.corner, styles.cornerBL]} />
+                                <View style={[styles.corner, styles.cornerBR]} />
+                            </View>
+                        </View>
+                        {/* Feedback overlay */}
+                        {feedback ? (
+                            <View
+                                style={[
+                                    styles.feedbackBand,
+                                    hasScanned && !feedback.includes("Wrong")
+                                        ? styles.feedbackBandOk
+                                        : styles.feedbackBandErr,
+                                ]}
+                            >
+                                <Text style={styles.feedbackText}>{feedback}</Text>
+                            </View>
+                        ) : (
+                            <View style={styles.scanHintBand}>
+                                <Text style={styles.scanHint}>Point at QR #{stepsDone + 1}</Text>
+                            </View>
+                        )}
+                    </CameraView>
+                ) : (
+                    <View style={styles.cameraBlocked}>
+                        <Text style={styles.cameraBlockedText}>
+                            Camera permission required.{"\n"}Grant it in Settings to scan QR codes.
+                        </Text>
+                    </View>
+                )}
+            </View>
+
+            {/* Volume indicator */}
+            <View style={styles.footer}>
+                <View style={styles.volumeBar}>
+                    <View style={[styles.volumeFill, { width: `${volumePct}%` as `${number}%` }]} />
+                </View>
+                <Text style={styles.footerNote}>Volume {volumePct}% · torch on · screen locked awake</Text>
+                <Pressable onPress={onReset} style={styles.devExit}>
+                    <Text style={styles.devExitLabel}>Developer exit</Text>
+                </Pressable>
+            </View>
         </View>
-      ) : null}
-
-      <View style={styles.bottomBar}>
-        <Pressable onPress={() => setScannerOpen((value) => !value)} style={styles.scanButton}>
-          <Text style={styles.scanButtonLabel}>{scannerOpen ? 'Close scanner' : 'Open camera / scanner'}</Text>
-        </Pressable>
-        <Pressable onPress={onReset} style={styles.devExitButton}>
-          <Text style={styles.devExitLabel}>Developer reset</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
+    );
 }
 
+const C = Colors; // shorthand
+
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 48,
-    paddingBottom: 24,
-  },
-  topBlock: {
-    gap: 10,
-  },
-  status: {
-    color: '#dc2626',
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  title: {
-    color: '#111827',
-    fontSize: 34,
-    fontWeight: '800',
-    lineHeight: 40,
-  },
-  subtitle: {
-    color: '#374151',
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  middleBlock: {
-    gap: 8,
-  },
-  stepLabel: {
-    color: '#111827',
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  scannerSheet: {
-    backgroundColor: '#f3f4f6',
-    borderRadius: 18,
-    padding: 16,
-    gap: 10,
-  },
-  payload: {
-    color: '#6b7280',
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  success: {
-    color: '#166534',
-    fontWeight: '700',
-  },
-  error: {
-    color: '#b91c1c',
-    fontWeight: '700',
-  },
-  bottomBar: {
-    gap: 10,
-  },
-  scanButton: {
-    backgroundColor: '#111827',
-    borderRadius: 999,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  scanButtonLabel: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  devExitButton: {
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  devExitLabel: {
-    color: '#6b7280',
-    fontSize: 12,
-  },
-  completedScreen: {
-    flex: 1,
-    backgroundColor: '#ecfdf5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    padding: 20,
-  },
-  completedTitle: {
-    color: '#065f46',
-    fontSize: 28,
-    fontWeight: '800',
-  },
-  completedSubtitle: {
-    color: '#047857',
-    fontSize: 16,
-  },
-  resetButton: {
-    backgroundColor: '#065f46',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  resetLabel: {
-    color: '#ffffff',
-    fontWeight: '700',
-  },
+    // ── Alarm active ─────────────────────────────────────────────────────────
+    screen: {
+        flex: 1,
+        backgroundColor: C.alarmBg,
+    },
+    progressStrip: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingHorizontal: 20,
+        paddingTop: 52,
+        paddingBottom: 12,
+    },
+    progressDot: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: "#FFFFFF30",
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 2,
+        borderColor: "#FFFFFF40",
+    },
+    progressDotDone: {
+        backgroundColor: "#FFFFFF50",
+        borderColor: C.alarmText,
+    },
+    progressDotActive: {
+        backgroundColor: C.alarmAccent,
+        borderColor: C.alarmAccent,
+    },
+    progressDotNum: {
+        color: C.alarmText,
+        fontWeight: "800",
+        fontSize: 13,
+    },
+    progressDotCheck: {
+        color: C.alarmBg,
+        fontWeight: "800",
+        fontSize: 13,
+    },
+    progressLabel: {
+        color: C.alarmText,
+        fontSize: 13,
+        fontWeight: "700",
+        opacity: 0.7,
+        marginLeft: 4,
+    },
+    stepBlock: {
+        paddingHorizontal: 20,
+        paddingBottom: 16,
+        gap: 4,
+    },
+    alarmLabel: {
+        color: C.alarmAccent,
+        fontSize: 11,
+        fontWeight: "800",
+        letterSpacing: 2,
+        textTransform: "uppercase",
+        marginBottom: 4,
+    },
+    stepEmoji: {
+        fontSize: 40,
+    },
+    stepTitle: {
+        color: C.alarmText,
+        fontSize: 28,
+        fontWeight: "800",
+        lineHeight: 34,
+    },
+    stepLocation: {
+        color: C.alarmText,
+        fontSize: 14,
+        opacity: 0.75,
+    },
+    stepLocationBold: {
+        fontWeight: "800",
+        opacity: 1,
+    },
+    stepTiming: {
+        color: C.alarmText,
+        fontSize: 12,
+        opacity: 0.55,
+        marginTop: 2,
+    },
+    // ── Camera block ──────────────────────────────────────────────────────────
+    cameraBlock: {
+        flex: 1,
+        marginHorizontal: 16,
+        marginBottom: 8,
+        borderRadius: 22,
+        overflow: "hidden",
+        backgroundColor: "#000",
+    },
+    camera: {
+        flex: 1,
+    },
+    reticleOuter: {
+        ...StyleSheet.absoluteFillObject,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    reticle: {
+        width: 200,
+        height: 200,
+    },
+    corner: {
+        position: "absolute",
+        width: 28,
+        height: 28,
+        borderColor: C.alarmAccent,
+    },
+    cornerTL: {
+        top: 0,
+        left: 0,
+        borderTopWidth: 3,
+        borderLeftWidth: 3,
+        borderTopLeftRadius: 6,
+    },
+    cornerTR: {
+        top: 0,
+        right: 0,
+        borderTopWidth: 3,
+        borderRightWidth: 3,
+        borderTopRightRadius: 6,
+    },
+    cornerBL: {
+        bottom: 0,
+        left: 0,
+        borderBottomWidth: 3,
+        borderLeftWidth: 3,
+        borderBottomLeftRadius: 6,
+    },
+    cornerBR: {
+        bottom: 0,
+        right: 0,
+        borderBottomWidth: 3,
+        borderRightWidth: 3,
+        borderBottomRightRadius: 6,
+    },
+    feedbackBand: {
+        position: "absolute",
+        bottom: 0,
+        left: 0,
+        right: 0,
+        padding: 14,
+        alignItems: "center",
+    },
+    feedbackBandOk: {
+        backgroundColor: "#00A854CC",
+    },
+    feedbackBandErr: {
+        backgroundColor: "#FF0040CC",
+    },
+    feedbackText: {
+        color: C.alarmText,
+        fontSize: 15,
+        fontWeight: "800",
+    },
+    scanHintBand: {
+        position: "absolute",
+        bottom: 0,
+        left: 0,
+        right: 0,
+        padding: 12,
+        alignItems: "center",
+        backgroundColor: "#00000055",
+    },
+    scanHint: {
+        color: C.alarmText,
+        fontSize: 13,
+        fontWeight: "700",
+    },
+    cameraBlocked: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#1A0800",
+        padding: 24,
+    },
+    cameraBlockedText: {
+        color: C.alarmText,
+        fontSize: 15,
+        textAlign: "center",
+        lineHeight: 22,
+    },
+    // ── Footer ────────────────────────────────────────────────────────────────
+    footer: {
+        paddingHorizontal: 20,
+        paddingBottom: 32,
+        gap: 8,
+        alignItems: "center",
+    },
+    volumeBar: {
+        width: "100%",
+        height: 4,
+        backgroundColor: "#FFFFFF30",
+        borderRadius: 2,
+        overflow: "hidden",
+    },
+    volumeFill: {
+        height: "100%",
+        backgroundColor: C.alarmAccent,
+        borderRadius: 2,
+    },
+    footerNote: {
+        color: C.alarmText,
+        fontSize: 11,
+        opacity: 0.5,
+        letterSpacing: 0.3,
+    },
+    devExit: {
+        paddingVertical: 6,
+        paddingHorizontal: 16,
+    },
+    devExitLabel: {
+        color: C.alarmText,
+        fontSize: 11,
+        opacity: 0.3,
+    },
+    // ── Completed ─────────────────────────────────────────────────────────────
+    completedScreen: {
+        flex: 1,
+        backgroundColor: C.bg,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        padding: 24,
+    },
+    // ── Waiting (between steps) ───────────────────────────────────────────────
+    waitingScreen: {
+        flex: 1,
+        backgroundColor: C.bg,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 10,
+        padding: 24,
+    },
+    waitingEmoji: {
+        fontSize: 64,
+    },
+    waitingLabel: {
+        color: C.accent,
+        fontSize: 11,
+        fontWeight: "800",
+        letterSpacing: 2,
+        textTransform: "uppercase",
+    },
+    waitingStep: {
+        color: C.ink,
+        fontSize: 28,
+        fontWeight: "800",
+        textAlign: "center",
+    },
+    waitingTime: {
+        color: C.inkMuted,
+        fontSize: 18,
+        fontWeight: "600",
+    },
+    completedEmoji: {
+        fontSize: 64,
+    },
+    completedTitle: {
+        color: C.ink,
+        fontSize: 34,
+        fontWeight: "800",
+    },
+    completedSub: {
+        color: C.inkMuted,
+        fontSize: 16,
+    },
+    completedButton: {
+        marginTop: 16,
+        backgroundColor: C.accent,
+        borderRadius: 999,
+        paddingHorizontal: 28,
+        paddingVertical: 14,
+    },
+    completedButtonLabel: {
+        color: C.white,
+        fontWeight: "800",
+        fontSize: 15,
+    },
 });

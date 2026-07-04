@@ -1,126 +1,228 @@
-import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { CameraView, useCameraPermissions } from "expo-camera";
 
-import type { AlarmConfig } from '../../types/alarm';
-import { createStepQrPayload } from '../qr/createStepQrPayload';
-import { CameraScanner } from '../qr/CameraScanner';
-import { validateActivationScan } from './validateActivationScan';
-import { PrimaryButton, ScreenCard, SecondaryButton, sharedStyles } from '../ui';
+import type { AlarmConfig } from "../../types/alarm";
+import { validateActivationScan } from "./validateActivationScan";
+import { SecondaryButton, Colors } from "../ui";
 
 type ActivationScreenProps = {
-  config: AlarmConfig;
-  onBack: () => void;
-  onActivated: () => void;
+    config: AlarmConfig;
+    onBack: () => void;
+    onActivated: () => void;
 };
 
 export function ActivationScreen({ config, onBack, onActivated }: ActivationScreenProps) {
-  const firstStep = config.steps[0];
-  const expectedPayload = useMemo(
-    () =>
-      createStepQrPayload({
-        routineId: config.routineId,
-        stepId: firstStep.id,
-        stepIndex: 0,
-        qrLabel: firstStep.qrLabel,
-      }),
-    [config.routineId, firstStep.id, firstStep.qrLabel],
-  );
+    const [scanStep, setScanStep] = useState(0);
+    const [hasScanned, setHasScanned] = useState(false);
+    const [feedback, setFeedback] = useState<string | null>(null);
+    const [permission, requestPermission] = useCameraPermissions();
+    const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [scanValue, setScanValue] = useState('');
-  const [feedback, setFeedback] = useState<string | null>(null);
+    useEffect(() => {
+        if (!permission?.granted) {
+            requestPermission();
+        }
+    }, []);
 
-  const submit = (value: string = scanValue) => {
-    const result = validateActivationScan({
-      expectedRoutineId: config.routineId,
-      expectedStepId: firstStep.id,
-      scannedValue: value.trim(),
-    });
+    const showError = (msg: string) => {
+        setFeedback(msg);
+        if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+        feedbackTimer.current = setTimeout(() => setFeedback(null), 1800);
+    };
 
-    if (!result.isValid) {
-      setFeedback(result.reason ?? 'Activation failed.');
-      return;
-    }
+    const handleScanned = useCallback(
+        ({ data }: { data: string }) => {
+            if (hasScanned) return;
+            setHasScanned(true);
 
-    setFeedback('Activation successful. This routine can now be armed.');
-    onActivated();
-  };
+            const result = validateActivationScan({
+                expectedStepIndex: scanStep,
+                scannedValue: data.trim(),
+            });
 
-  return (
-    <>
-      <ScreenCard title="Prove the QR sheet exists">
-        <Text style={styles.lead}>
-          The alarm will not arm until the first QR code is scanned once. This prevents enabling the alarm before printing.
-        </Text>
-        <Text style={styles.warning}>If you lose the printed sheet later, uninstalling the app is the emergency off-switch.</Text>
-        <View style={sharedStyles.buttonRow}>
-          <SecondaryButton label="Back to QR sheet" onPress={onBack} />
-          <PrimaryButton label="Validate first QR" onPress={() => submit()} />
-        </View>
-      </ScreenCard>
+            if (!result.isValid) {
+                showError(result.reason ?? "Wrong QR — try the code for this step.");
+                setTimeout(() => setHasScanned(false), 1200);
+                return;
+            }
 
-      <ScreenCard title={`Activation QR: ${firstStep.title}`}>
-        <View style={styles.centered}>
-          <View style={styles.qrBox}>
-            <QRCode size={180} value={expectedPayload} />
-          </View>
-        </View>
-        <Text style={styles.meta}>Expected label: {firstStep.qrLabel}</Text>
-        <Text style={styles.meta}>Live camera scanning is now enabled. Manual payload entry remains as a fallback while iterating.</Text>
-        <CameraScanner
-          fallbackValue={scanValue}
-          helperText="Point the camera at the printed first QR. It will auto-submit on scan."
-          onFallbackValueChange={setScanValue}
-          onScanned={(value) => {
-            setScanValue(value);
-            submit(value);
-          }}
-          onSubmitFallback={() => submit()}
-          title="Activation scanner"
-          torchEnabled
-        />
-        <Text style={styles.payload}>{expectedPayload}</Text>
-        {feedback ? <Text style={feedback.startsWith('Activation successful') ? styles.success : styles.error}>{feedback}</Text> : null}
-      </ScreenCard>
-    </>
-  );
+            if (scanStep < 2) {
+                setFeedback("✓ QR " + (scanStep + 1) + " confirmed");
+                setTimeout(() => {
+                    setFeedback(null);
+                    setScanStep((s) => s + 1);
+                    setHasScanned(false);
+                }, 900);
+            } else {
+                setTimeout(onActivated, 800);
+            }
+        },
+        [hasScanned, scanStep, config, onActivated],
+    );
+
+    const step = config.steps[scanStep];
+
+    return (
+        <>
+            <View style={styles.headerBlock}>
+                <Text style={styles.title}>Place all 3 QR codes</Text>
+                <Text style={styles.subtitle}>
+                    Scan each printed QR to confirm it is placed. The alarm will not arm until all 3 are verified.
+                </Text>
+            </View>
+
+            <View style={styles.progressRow}>
+                {[0, 1, 2].map((i) => (
+                    <View
+                        key={i}
+                        style={[styles.dot, i < scanStep && styles.dotDone, i === scanStep && styles.dotActive]}
+                    >
+                        {i < scanStep ? (
+                            <Text style={styles.dotCheck}>✓</Text>
+                        ) : (
+                            <Text style={[styles.dotNum, i === scanStep && styles.dotNumActive]}>{i + 1}</Text>
+                        )}
+                    </View>
+                ))}
+                <Text style={styles.progressLabel}>{scanStep}/3 confirmed</Text>
+            </View>
+
+            {step ? (
+                <View style={styles.stepCard}>
+                    <View style={styles.stepBadge}>
+                        <Text style={styles.stepBadgeText}>Scan QR #{scanStep + 1}</Text>
+                    </View>
+                    <Text style={styles.stepEmoji}>{step.emoji}</Text>
+                    <Text style={styles.stepTitle}>{step.title}</Text>
+                    <Text style={styles.stepLocation}>
+                        Should be taped at: <Text style={styles.stepLocationBold}>{step.qrLabel}</Text>
+                    </Text>
+                </View>
+            ) : null}
+
+            <View style={styles.cameraCard}>
+                {permission?.granted ? (
+                    <CameraView
+                        barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                        onBarcodeScanned={handleScanned}
+                        style={styles.camera}
+                    >
+                        <View style={styles.reticleWrap}>
+                            <View style={styles.reticle}>
+                                <View style={[styles.corner, styles.cornerTL]} />
+                                <View style={[styles.corner, styles.cornerTR]} />
+                                <View style={[styles.corner, styles.cornerBL]} />
+                                <View style={[styles.corner, styles.cornerBR]} />
+                            </View>
+                        </View>
+                        {feedback ? (
+                            <View
+                                style={[
+                                    styles.feedbackBand,
+                                    feedback.startsWith("✓") || feedback.startsWith("All")
+                                        ? styles.feedbackOk
+                                        : styles.feedbackErr,
+                                ]}
+                            >
+                                <Text style={styles.feedbackText}>{feedback}</Text>
+                            </View>
+                        ) : (
+                            <View style={styles.hintBand}>
+                                <Text style={styles.hintText}>Point at QR #{scanStep + 1}</Text>
+                            </View>
+                        )}
+                    </CameraView>
+                ) : (
+                    <View style={styles.noCam}>
+                        <Text style={styles.noCamText}>
+                            Camera permission needed. Grant access in Settings to scan QR codes.
+                        </Text>
+                    </View>
+                )}
+            </View>
+
+            <SecondaryButton label="← Back" onPress={onBack} />
+        </>
+    );
 }
 
 const styles = StyleSheet.create({
-  lead: {
-    color: '#4b5563',
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  warning: {
-    color: '#92400e',
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  centered: {
-    alignItems: 'center',
-  },
-  qrBox: {
-    backgroundColor: '#fff',
-    padding: 12,
-    borderRadius: 16,
-  },
-  meta: {
-    color: '#374151',
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  payload: {
-    color: '#6b7280',
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  success: {
-    color: '#166534',
-    fontWeight: '700',
-  },
-  error: {
-    color: '#b91c1c',
-    fontWeight: '700',
-  },
+    headerBlock: { gap: 8, paddingBottom: 4 },
+    title: { color: Colors.ink, fontSize: 28, fontWeight: "800", lineHeight: 34 },
+    subtitle: { color: Colors.inkMuted, fontSize: 14, lineHeight: 20 },
+    progressRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+    dot: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: Colors.surfaceAlt,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 2,
+        borderColor: Colors.surfaceAlt,
+    },
+    dotDone: { backgroundColor: Colors.success, borderColor: Colors.success },
+    dotActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
+    dotNum: { color: Colors.inkMuted, fontWeight: "800", fontSize: 13 },
+    dotNumActive: { color: Colors.white },
+    dotCheck: { color: Colors.white, fontWeight: "800", fontSize: 14 },
+    progressLabel: { color: Colors.inkMuted, fontSize: 13, fontWeight: "700", marginLeft: 4 },
+    stepCard: {
+        backgroundColor: Colors.surface,
+        borderRadius: 20,
+        padding: 18,
+        gap: 4,
+        shadowColor: Colors.ink,
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: 1,
+    },
+    stepBadge: {
+        alignSelf: "flex-start",
+        backgroundColor: Colors.accent,
+        borderRadius: 999,
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        marginBottom: 6,
+    },
+    stepBadgeText: { color: Colors.white, fontSize: 11, fontWeight: "800" },
+    stepEmoji: { fontSize: 30 },
+    stepTitle: { color: Colors.ink, fontSize: 20, fontWeight: "800" },
+    stepLocation: { color: Colors.inkMuted, fontSize: 13 },
+    stepLocationBold: { color: Colors.ink, fontWeight: "700" },
+    cameraCard: { height: 220, borderRadius: 20, overflow: "hidden", backgroundColor: "#000" },
+    camera: { flex: 1 },
+    reticleWrap: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    reticle: { width: 150, height: 150 },
+    corner: { position: "absolute", width: 22, height: 22, borderColor: Colors.accent },
+    cornerTL: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 5 },
+    cornerTR: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 5 },
+    cornerBL: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 5 },
+    cornerBR: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 5 },
+    feedbackBand: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 12, alignItems: "center" },
+    feedbackOk: { backgroundColor: "#00A85499" },
+    feedbackErr: { backgroundColor: "#FF300099" },
+    feedbackText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+    hintBand: {
+        position: "absolute",
+        bottom: 0,
+        left: 0,
+        right: 0,
+        padding: 10,
+        alignItems: "center",
+        backgroundColor: "#00000055",
+    },
+    hintText: { color: "#fff", fontSize: 13, fontWeight: "700" },
+    noCam: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: Colors.ink, padding: 24 },
+    noCamText: { color: Colors.white, fontSize: 14, textAlign: "center", lineHeight: 22 },
 });
