@@ -12,6 +12,10 @@ export type NativeTriggeredAlarm = {
 
 type MoverUpAlarmNativeModule = {
   canScheduleExactAlarms: () => Promise<boolean>;
+  canUseFullScreenIntent: () => Promise<boolean>;
+  openExactAlarmSettings: () => Promise<void>;
+  openFullScreenIntentSettings: () => Promise<void>;
+  openNotificationSettings: () => Promise<void>;
   scheduleExactAlarm: (
     triggerAtMillis: number,
     identifier: string,
@@ -42,6 +46,30 @@ export async function canNativeModuleScheduleExactAlarms(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function canNativeModuleUseFullScreenIntent(): Promise<boolean> {
+  if (!nativeAlarmModule) {
+    return false;
+  }
+
+  try {
+    return await nativeAlarmModule.canUseFullScreenIntent();
+  } catch {
+    return false;
+  }
+}
+
+export async function openNativeExactAlarmSettings(): Promise<void> {
+  await nativeAlarmModule?.openExactAlarmSettings();
+}
+
+export async function openNativeFullScreenIntentSettings(): Promise<void> {
+  await nativeAlarmModule?.openFullScreenIntentSettings();
+}
+
+export async function openNativeNotificationSettings(): Promise<void> {
+  await nativeAlarmModule?.openNotificationSettings();
 }
 
 export async function scheduleNativeExactAlarm(request: NativeAlarmScheduleRequest): Promise<string> {

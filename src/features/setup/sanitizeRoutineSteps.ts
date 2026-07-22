@@ -1,7 +1,7 @@
 import { DEFAULT_STEPS } from '../../data/defaultSteps';
 import type { AlarmStep, DraftAlarmStep } from '../../types/alarm';
 
-const MAX_STEPS = 6;
+const MAX_STEPS = 3;
 
 export function createDraftStep(overrides: Partial<AlarmStep> & { title?: string } = {}): AlarmStep {
   const fallbackId = overrides.id ?? `custom-${Math.random().toString(36).slice(2, 10)}`;

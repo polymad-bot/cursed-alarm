@@ -8,10 +8,8 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
   - Enter the shower
   - Wash face and brush teeth
   - Prepare breakfast
-- Custom steps up to 6 total
 - Per-step custom delay in seconds
 - Per-step emoji/icon
-- Per-step custom QR label text
 - Printable QR sheet generation via PDF (`expo-print`)
 - First QR activation gate before the alarm can be armed
 - One alarm routine only
@@ -34,7 +32,7 @@ Android-first React Native / Expo starter for a QR-driven alarm clock that force
    - edit routine name
    - choose alarm sound label
    - edit predefined steps
-   - add/remove custom steps
+   - edit the 3 fixed QR steps
 2. Printable QR sheet screen
    - preview each QR code
    - generate printable PDF

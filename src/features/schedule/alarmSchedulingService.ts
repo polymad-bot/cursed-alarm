@@ -6,9 +6,13 @@ import { buildDailyAlarmNotificationContent } from './alarmSchedule';
 import { buildNativeAlarmScheduleRequest, chooseAlarmSchedulingBackend, type AlarmSchedulingBackend } from './alarmSchedulingPlan';
 import {
   canNativeModuleScheduleExactAlarms,
+  canNativeModuleUseFullScreenIntent,
   cancelNativeExactAlarm,
   consumeNativeTriggeredAlarm,
   dismissNativeAlarm,
+  openNativeExactAlarmSettings,
+  openNativeFullScreenIntentSettings,
+  openNativeNotificationSettings,
   isNativeExactAlarmModuleAvailable,
   scheduleNativeExactAlarm,
   type NativeTriggeredAlarm,
@@ -44,6 +48,33 @@ export async function getAlarmSchedulingBackend(): Promise<AlarmSchedulingBacken
     nativeModuleAvailable,
     canScheduleExactAlarms,
   });
+}
+
+export async function getAlarmPermissionReadiness() {
+  const nativeModuleAvailable = isNativeExactAlarmModuleAvailable();
+  const canScheduleExactAlarms = nativeModuleAvailable ? await canNativeModuleScheduleExactAlarms() : false;
+  const canUseFullScreenIntent =
+    Platform.OS === 'android' && nativeModuleAvailable ? await canNativeModuleUseFullScreenIntent() : true;
+
+  return {
+    nativeModuleAvailable,
+    canScheduleExactAlarms,
+    canUseFullScreenIntent,
+  };
+}
+
+export async function openAlarmPermissionSettings(kind: 'exact-alarm' | 'full-screen' | 'notifications') {
+  if (kind === 'exact-alarm') {
+    await openNativeExactAlarmSettings();
+    return;
+  }
+
+  if (kind === 'full-screen') {
+    await openNativeFullScreenIntentSettings();
+    return;
+  }
+
+  await openNativeNotificationSettings();
 }
 
 export async function scheduleDailyAlarm(args: ScheduleDailyAlarmArgs): Promise<ScheduledAlarmResult> {

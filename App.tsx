@@ -15,7 +15,9 @@ import {
     consumeTriggeredAlarm,
     dismissActiveAlarm,
     ensureAlarmNotificationChannel,
+    getAlarmPermissionReadiness,
     getAlarmSchedulingBackend,
+    openAlarmPermissionSettings,
     requestAlarmNotificationPermissions,
     scheduleDailyAlarm,
 } from "./src/features/schedule/alarmSchedulingService";
@@ -178,7 +180,7 @@ export default function App() {
     const subtitle = useMemo(() => {
         switch (screen) {
             case "setup":
-                return "Define the wake-up steps, timing, emojis, and printable QR labels.";
+                return "Define the 3 wake-up steps, timing, and alarm sound.";
             case "print":
                 return "Generate the QR sheet before the routine can be armed.";
             case "activation":
@@ -235,7 +237,22 @@ export default function App() {
             getNextOccurrenceFromTimeString(config.alarmTime);
             const granted = await requestAlarmNotificationPermissions();
             if (!granted) {
+                if (Platform.OS === "android") {
+                    await openAlarmPermissionSettings("notifications");
+                }
                 throw new Error("Notification permission is required to arm the daily alarm.");
+            }
+
+            const readiness = await getAlarmPermissionReadiness();
+            if (Platform.OS === "android" && readiness.nativeModuleAvailable && !readiness.canScheduleExactAlarms) {
+                await openAlarmPermissionSettings("exact-alarm");
+                throw new Error("Allow exact alarms for MoverUp, then return and arm the alarm again.");
+            }
+
+            if (Platform.OS === "android" && readiness.nativeModuleAvailable && !readiness.canUseFullScreenIntent) {
+                await openAlarmPermissionSettings("full-screen");
+                setScheduleError("Allow full-screen alarms so MoverUp can show over the lock screen, then arm again.");
+                return;
             }
 
             await ensureAlarmNotificationChannel();

@@ -23,21 +23,32 @@ import {
     chooseAlarmSchedulingBackend,
 } from "../features/schedule/alarmSchedulingPlan";
 
+function expectLocalDateParts(
+    value: Date,
+    expected: { year: number; month: number; day: number; hour: number; minute: number },
+) {
+    expect(value.getFullYear()).toBe(expected.year);
+    expect(value.getMonth()).toBe(expected.month - 1);
+    expect(value.getDate()).toBe(expected.day);
+    expect(value.getHours()).toBe(expected.hour);
+    expect(value.getMinutes()).toBe(expected.minute);
+}
+
 describe("sanitizeRoutineSteps", () => {
-    it("keeps required defaults, preserves custom metadata, and caps the routine at 6 steps", () => {
+    it("keeps required defaults, preserves custom metadata, and caps the routine at 3 steps", () => {
         const steps = sanitizeRoutineSteps([
             createDraftStep({ id: "step-1", title: "Shower", delaySeconds: 0 }),
             createDraftStep({ id: "step-2", title: "Brush", delaySeconds: 60 }),
             createDraftStep({ id: "step-3", title: "Breakfast", delaySeconds: 180 }),
-            createDraftStep({ title: "Vitamins", emoji: "💊", qrLabel: "Supplements", delaySeconds: 240 }),
-            createDraftStep({ title: "Make bed", emoji: "🛏️", qrLabel: "Bed done", delaySeconds: 300 }),
-            createDraftStep({ title: "Walk", emoji: "🚶", qrLabel: "Outside", delaySeconds: 420 }),
+            createDraftStep({ title: "Vitamins", emoji: "pill", qrLabel: "Supplements", delaySeconds: 240 }),
+            createDraftStep({ title: "Make bed", emoji: "bed", qrLabel: "Bed done", delaySeconds: 300 }),
+            createDraftStep({ title: "Walk", emoji: "walk", qrLabel: "Outside", delaySeconds: 420 }),
             createDraftStep({ title: "Should be dropped", delaySeconds: 480 }),
         ]);
 
-        expect(steps).toHaveLength(6);
-        expect(steps[3]).toMatchObject({ title: "Vitamins", emoji: "💊", qrLabel: "Supplements" });
-        expect(steps[5].title).toBe("Walk");
+        expect(steps).toHaveLength(3);
+        expect(steps[0]).toMatchObject({ title: "Shower", qrLabel: "Shower" });
+        expect(steps[2].title).toBe("Breakfast");
     });
 
     it("rejects blank step titles and negative delays", () => {
@@ -59,7 +70,7 @@ describe("sanitizeRoutineSteps", () => {
 
 describe("QR payloads and activation", () => {
     it("creates stable QR payloads that can be parsed and validated", () => {
-        const payload = createStepQrPayload(1); // step index 1 = MR:2
+        const payload = createStepQrPayload(1);
 
         expect(parseStepQrPayload(payload)).toMatchObject({
             stepIndex: 1,
@@ -73,42 +84,48 @@ describe("QR payloads and activation", () => {
         expect(result.isValid).toBe(true);
     });
 
-    it("rejects wrong step number", () => {
-        const payload = createStepQrPayload(1); // step 2
+    it("rejects wrong step number and unsupported dynamic QR indexes", () => {
+        const payload = createStepQrPayload(1);
 
         const result = validateActivationScan({
-            expectedStepIndex: 0, // expecting step 1
+            expectedStepIndex: 0,
             scannedValue: payload,
         });
 
         expect(result.isValid).toBe(false);
         expect(result.reason).toMatch(/QR code/i);
+        expect(() => createStepQrPayload(3)).toThrow(/3 fixed QR payloads/i);
+        expect(() => parseStepQrPayload("MR:4")).toThrow(/valid MoverUp QR/i);
     });
 });
 
 describe("alarm runtime progression", () => {
-    it("only advances when the expected step QR is scanned", () => {
+    it("rings immediately for the first step and waits for delayed later steps", () => {
         const runtime = createAlarmRuntimeState({
             routineId: "routine-1",
             steps: DEFAULT_STEPS,
             startedAt: "2026-05-07T12:00:00.000Z",
         });
 
-        const wrongScan = createStepQrPayload(1); // step 2, wrong for currentStepIndex=0
-
+        const wrongScan = createStepQrPayload(1);
         expect(validateAlarmScan(runtime, wrongScan).isValid).toBe(false);
 
-        const correctScan = createStepQrPayload(0); // step 1
-
-        const validation = validateAlarmScan(runtime, correctScan);
-        expect(validation.isValid).toBe(true);
+        const correctScan = createStepQrPayload(0);
+        expect(validateAlarmScan(runtime, correctScan).isValid).toBe(true);
 
         const next = advanceAlarm(runtime, correctScan, "2026-05-07T12:01:00.000Z");
         expect(next.currentStepIndex).toBe(1);
-        expect(next.status).toBe("ringing");
+        expect(next.status).toBe("waiting");
+        expect(next.nextStepDueAt).toBe("2026-05-07T12:01:00.000Z");
 
-        const final1 = advanceAlarm(next, createStepQrPayload(1), "2026-05-07T12:02:00.000Z");
-        const final2 = advanceAlarm(final1, createStepQrPayload(2), "2026-05-07T12:03:00.000Z");
+        const ringingStep2 = { ...next, status: "ringing" as const };
+        const final1 = advanceAlarm(ringingStep2, createStepQrPayload(1), "2026-05-07T12:02:00.000Z");
+        expect(final1.currentStepIndex).toBe(2);
+        expect(final1.status).toBe("waiting");
+        expect(final1.nextStepDueAt).toBe("2026-05-07T12:03:00.000Z");
+
+        const ringingStep3 = { ...final1, status: "ringing" as const };
+        const final2 = advanceAlarm(ringingStep3, createStepQrPayload(2), "2026-05-07T12:03:00.000Z");
 
         expect(final2.status).toBe("completed");
         expect(final2.completedStepIds).toEqual(["step-1", "step-2", "step-3"]);
@@ -116,17 +133,17 @@ describe("alarm runtime progression", () => {
 });
 
 describe("buildQrSheetHtml", () => {
-    it("renders step labels and real SVG QR codes for printing", async () => {
+    it("renders simple step labels and real SVG QR codes for printing", async () => {
         const html = await buildQrSheetHtml({
             routineName: "Morning routine",
             steps: DEFAULT_STEPS,
         });
 
         expect(html).toContain("Morning routine");
-        expect(html).toContain(DEFAULT_STEPS[0].qrLabel);
+        expect(html).toContain("Step 1");
+        expect(html).not.toContain(DEFAULT_STEPS[0].qrLabel);
         expect(html).toContain("Tape these QR codes");
         expect(html).toContain("<svg");
-        // 3 SVG QR codes embedded
         expect((html.match(/<svg/g) ?? []).length).toBe(3);
     });
 });
@@ -139,19 +156,19 @@ describe("alarm scheduling helpers", () => {
         expect(isValidAlarmTime("7:30")).toBe(false);
     });
 
-    it("calculates the next alarm occurrence from HH:MM", () => {
-        const next = getNextOccurrenceFromTimeString("07:30", new Date("2026-05-07T07:10:00.000Z"));
-        expect(next.toISOString()).toBe("2026-05-07T07:30:00.000Z");
+    it("calculates the next alarm occurrence from HH:MM in local time", () => {
+        const next = getNextOccurrenceFromTimeString("07:30", new Date(2026, 4, 7, 7, 10));
+        expectLocalDateParts(next, { year: 2026, month: 5, day: 7, hour: 7, minute: 30 });
 
-        const wrapped = getNextOccurrenceFromTimeString("07:30", new Date("2026-05-07T07:45:00.000Z"));
-        expect(wrapped.toISOString()).toBe("2026-05-08T07:30:00.000Z");
+        const wrapped = getNextOccurrenceFromTimeString("07:30", new Date(2026, 4, 7, 7, 45));
+        expectLocalDateParts(wrapped, { year: 2026, month: 5, day: 8, hour: 7, minute: 30 });
     });
 
     it("builds an exactish one-shot trigger for the next occurrence instead of a repeating daily trigger", () => {
-        const trigger = buildOneShotAlarmTrigger("07:30", new Date("2026-05-07T07:45:00.000Z"));
+        const trigger = buildOneShotAlarmTrigger("07:30", new Date(2026, 4, 7, 7, 45));
         expect(trigger.type).toBe("date");
         expect(trigger.channelId).toBe("moverup-alarm-channel");
-        expect(trigger.date.toISOString()).toBe("2026-05-08T07:30:00.000Z");
+        expectLocalDateParts(trigger.date, { year: 2026, month: 5, day: 8, hour: 7, minute: 30 });
     });
 
     it("builds aggressive Android channel settings for alarm behavior", () => {
@@ -196,10 +213,12 @@ describe("alarm scheduling helpers", () => {
         expect(plan.fallbackMode).toBe("expo-notifications-one-shot");
         expect(plan.permissions).toEqual(ANDROID_EXACT_ALARM_PERMISSIONS);
         expect(plan.permissions).toContain("android.permission.SCHEDULE_EXACT_ALARM");
+        expect(plan.permissions).toContain("android.permission.USE_FULL_SCREEN_INTENT");
         expect(plan.permissions).toContain("android.permission.FOREGROUND_SERVICE");
         expect(plan.permissions).toContain("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK");
         expect(plan.permissions).toContain("android.permission.RECEIVE_BOOT_COMPLETED");
         expect(plan.requiresNativeService).toBe(true);
+        expect(plan.requestsFullScreenIntent).toBe(true);
     });
 
     it("prefers native exact alarms on Android when the native module can schedule them", () => {
@@ -228,14 +247,20 @@ describe("alarm scheduling helpers", () => {
                 firstStepTitle: "Enter the shower",
                 alarmTime: "07:30",
             },
-            new Date("2026-05-07T07:45:00.000Z"),
+            new Date(2026, 4, 7, 7, 45),
         );
 
         expect(request.identifier).toBe("routine-1");
         expect(request.routineName).toBe("Morning routine");
         expect(request.firstStepTitle).toBe("Enter the shower");
         expect(request.alarmTime).toBe("07:30");
-        expect(request.triggerAtMillis).toBe(new Date("2026-05-08T07:30:00.000Z").getTime());
+        expectLocalDateParts(new Date(request.triggerAtMillis), {
+            year: 2026,
+            month: 5,
+            day: 8,
+            hour: 7,
+            minute: 30,
+        });
     });
 
     it("builds notification content for the armed routine", () => {

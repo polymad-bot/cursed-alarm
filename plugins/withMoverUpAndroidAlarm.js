@@ -5,6 +5,7 @@ const { withAndroidManifest, withDangerousMod, createRunOncePlugin } = require('
 const ANDROID_EXACT_ALARM_PERMISSIONS = [
   'android.permission.SCHEDULE_EXACT_ALARM',
   'android.permission.USE_EXACT_ALARM',
+  'android.permission.USE_FULL_SCREEN_INTENT',
   'android.permission.WAKE_LOCK',
   'android.permission.RECEIVE_BOOT_COMPLETED',
   'android.permission.FOREGROUND_SERVICE',
@@ -60,6 +61,16 @@ function ensureReceiver(app, receiver) {
   if (!existing) {
     app.receiver.push(receiver);
   }
+}
+
+function ensureMainActivityAlarmAttributes(app) {
+  const activity = app.activity?.find((entry) => entry?.$?.['android:name'] === '.MainActivity');
+  if (!activity?.$) {
+    return;
+  }
+
+  activity.$['android:showWhenLocked'] = 'true';
+  activity.$['android:turnScreenOn'] = 'true';
 }
 
 function getPackagePath(packageName) {
@@ -136,6 +147,12 @@ class MoverUpAlarmPackage : ReactPackage {
 function buildModuleSource(packageName) {
   return `package ${packageName}
 
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -148,6 +165,74 @@ class MoverUpAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
   @ReactMethod
   fun canScheduleExactAlarms(promise: Promise) {
     promise.resolve(MoverUpAlarmScheduler.canScheduleExactAlarms(reactApplicationContext))
+  }
+
+  @ReactMethod
+  fun canUseFullScreenIntent(promise: Promise) {
+    if (Build.VERSION.SDK_INT >= 34) {
+      val notificationManager = reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      promise.resolve(notificationManager.canUseFullScreenIntent())
+      return
+    }
+
+    promise.resolve(true)
+  }
+
+  @ReactMethod
+  fun openExactAlarmSettings(promise: Promise) {
+    try {
+      val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+          data = Uri.parse("package:${'$'}{reactApplicationContext.packageName}")
+        }
+      } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+          data = Uri.parse("package:${'$'}{reactApplicationContext.packageName}")
+        }
+      }
+      openSettingsIntent(intent)
+      promise.resolve(null)
+    } catch (error: Throwable) {
+      promise.reject("MOVERUP_OPEN_EXACT_ALARM_SETTINGS", error)
+    }
+  }
+
+  @ReactMethod
+  fun openFullScreenIntentSettings(promise: Promise) {
+    try {
+      val intent = if (Build.VERSION.SDK_INT >= 34) {
+        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+          data = Uri.parse("package:${'$'}{reactApplicationContext.packageName}")
+        }
+      } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+          data = Uri.parse("package:${'$'}{reactApplicationContext.packageName}")
+        }
+      }
+      openSettingsIntent(intent)
+      promise.resolve(null)
+    } catch (error: Throwable) {
+      promise.reject("MOVERUP_OPEN_FULL_SCREEN_SETTINGS", error)
+    }
+  }
+
+  @ReactMethod
+  fun openNotificationSettings(promise: Promise) {
+    try {
+      val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+          putExtra(Settings.EXTRA_APP_PACKAGE, reactApplicationContext.packageName)
+        }
+      } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+          data = Uri.parse("package:${'$'}{reactApplicationContext.packageName}")
+        }
+      }
+      openSettingsIntent(intent)
+      promise.resolve(null)
+    } catch (error: Throwable) {
+      promise.reject("MOVERUP_OPEN_NOTIFICATION_SETTINGS", error)
+    }
   }
 
   @ReactMethod
@@ -216,6 +301,11 @@ class MoverUpAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
     } catch (error: Throwable) {
       promise.reject("MOVERUP_DISMISS_ALARM", error)
     }
+  }
+
+  private fun openSettingsIntent(intent: Intent) {
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    reactApplicationContext.startActivity(intent)
   }
 }
 `;
@@ -493,21 +583,27 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 
 private const val FOREGROUND_CHANNEL_ID = "moverup-native-alarm-service"
 private const val FOREGROUND_NOTIFICATION_ID = 7301
+private const val WAKE_LOCK_TIMEOUT_MS = 60_000L
 
 class MoverUpAlarmForegroundService : Service() {
+  private var wakeLock: PowerManager.WakeLock? = null
+
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     ensureNotificationChannel()
+    acquireAlarmWakeLock()
     startForeground(FOREGROUND_NOTIFICATION_ID, buildNotification(intent))
     return START_NOT_STICKY
   }
 
   override fun onDestroy() {
+    releaseAlarmWakeLock()
     super.onDestroy()
     stopForeground(STOP_FOREGROUND_REMOVE)
   }
@@ -536,12 +632,34 @@ class MoverUpAlarmForegroundService : Service() {
       .setAutoCancel(false)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setDefaults(NotificationCompat.DEFAULT_ALL)
+      .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
 
     if (contentIntent != null) {
       builder.setContentIntent(contentIntent)
+      builder.setFullScreenIntent(contentIntent, true)
     }
 
     return builder.build()
+  }
+
+  private fun acquireAlarmWakeLock() {
+    releaseAlarmWakeLock()
+    val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+    wakeLock = powerManager.newWakeLock(
+      PowerManager.PARTIAL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+      "MoverUpAlarm:ForegroundWakeLock",
+    ).apply {
+      setReferenceCounted(false)
+      acquire(WAKE_LOCK_TIMEOUT_MS)
+    }
+  }
+
+  private fun releaseAlarmWakeLock() {
+    val lock = wakeLock
+    wakeLock = null
+    if (lock?.isHeld == true) {
+      lock.release()
+    }
   }
 
   private fun ensureNotificationChannel() {
@@ -588,6 +706,8 @@ function withMoverUpAndroidAlarm(config) {
 
     const app = configWithManifest.modResults.manifest.application?.[0];
     if (app) {
+      ensureMainActivityAlarmAttributes(app);
+
       ensureService(app, {
         $: {
           'android:name': '.MoverUpAlarmForegroundService',

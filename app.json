@@ -42,6 +42,7 @@
       "permissions": [
         "CAMERA",
         "POST_NOTIFICATIONS",
+        "USE_FULL_SCREEN_INTENT",
         "VIBRATE"
       ]
     },

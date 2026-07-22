@@ -3,6 +3,10 @@ import type { ParsedQrPayload } from "../../types/alarm";
 // Simple format: MR:<stepNumber> where stepNumber is 1-indexed.
 // Short string → small QR code → reliable scanning.
 export function createStepQrPayload(stepIndex: number): string {
+    if (stepIndex < 0 || stepIndex >= 3) {
+        throw new Error("MoverUp supports exactly 3 fixed QR payloads in this version.");
+    }
+
     return `MR:${stepIndex + 1}`;
 }
 

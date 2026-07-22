@@ -14,13 +14,13 @@
 
 - Repo path: `/home/polymad/projects/moverup-alarm`
 - GitHub repo: `https://github.com/polymad-bot/moverup-alarm`
-- MVP supports up to 6 steps.
+- MVP supports 3 fixed QR steps.
 - MVP optimizes for Android first.
 - iOS may get a limited fallback experience.
 
 ## Acceptance criteria
 
-- User can edit predefined steps and add custom ones up to 6 total.
+- User can edit the 3 predefined QR steps.
 - App can generate printable QR codes on one A4/PDF page.
 - User must scan the first QR during setup before alarms can be armed.
 - Alarm screen is visually aggressive and opens QR scanner on demand.
@@ -58,7 +58,7 @@
 
 **Steps:**
 1. Render the predefined steps with editable labels and timing offsets.
-2. Enforce a max of 6 steps.
+2. Enforce exactly 3 fixed QR steps.
 3. Add validation for empty step names.
 4. Add an explicit warning about uninstalling if QR codes are lost.
 5. Run `npx tsc --noEmit`.
@@ -84,7 +84,7 @@
 
 ### Task 4: Build printable PDF output
 
-**Objective:** Generate a printable A4 sheet with up to 6 labeled QR codes.
+**Objective:** Generate a printable A4 sheet with 3 fixed QR codes.
 
 **Files:**
 - Create: `src/features/print/buildQrSheetHtml.ts`
