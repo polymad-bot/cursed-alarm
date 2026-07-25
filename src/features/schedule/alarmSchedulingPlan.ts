@@ -22,7 +22,7 @@ export function chooseAlarmSchedulingBackend({
   nativeModuleAvailable,
   canScheduleExactAlarms,
 }: ChooseAlarmSchedulingBackendArgs): AlarmSchedulingBackend {
-  if (platformOs === 'android' && nativeModuleAvailable && canScheduleExactAlarms) {
+  if (platformOs === 'android' && nativeModuleAvailable) {
     return 'native-exact-alarm';
   }
 

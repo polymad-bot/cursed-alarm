@@ -1,282 +1,86 @@
-import { useMemo } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
-
-function stepRingTime(alarmTime: string, delaySeconds: number): string {
-    const [h, m] = alarmTime.split(":").map(Number);
-    const totalMinutes = h * 60 + m + Math.round(delaySeconds / 60);
-    const hh = Math.floor(totalMinutes / 60) % 24;
-    const mm = totalMinutes % 60;
-    const ampm = hh >= 12 ? "PM" : "AM";
-    const h12 = hh % 12 || 12;
-    return `${h12}:${String(mm).padStart(2, "0")} ${ampm}`;
-}
+import { useEffect, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { AlarmConfig } from "../../types/alarm";
 import { getNextOccurrenceFromTimeString, isValidAlarmTime } from "./alarmSchedule";
-import { PrimaryButton, SecondaryButton, Colors, sharedStyles } from "../ui";
+import { Colors, PrimaryButton, SecondaryButton, sharedStyles } from "../ui";
 
-type ScheduleScreenProps = {
+type Props = {
     config: AlarmConfig;
-    onChange: (nextConfig: AlarmConfig) => void;
-    onBack: () => void;
-    onStartDemo: () => void;
-    onResetRoutine: () => void;
     onArmAlarm: () => void;
     onDisarmAlarm: () => void;
+    onEdit: () => void;
+    onReprint: () => void;
+    onStartDemo: () => void;
     scheduleError: string | null;
 };
 
-export function ScheduleScreen({
-    config,
-    onChange,
-    onBack,
-    onStartDemo,
-    onResetRoutine,
-    onArmAlarm,
-    onDisarmAlarm,
-    scheduleError,
-}: ScheduleScreenProps) {
-    const nextOccurrenceText = useMemo(() => {
-        if (!isValidAlarmTime(config.alarmTime)) return null;
-        return getNextOccurrenceFromTimeString(config.alarmTime).toLocaleString(undefined, {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-    }, [config.alarmTime]);
-
-    const [hour, minute] = config.alarmTime.split(":");
-    const ampm = Number(hour) >= 12 ? "PM" : "AM";
-    const hour12 = Number(hour) % 12 || 12;
+export function ScheduleScreen({ config, onArmAlarm, onDisarmAlarm, onEdit, onReprint, onStartDemo, scheduleError }: Props) {
+    const [now, setNow] = useState(() => new Date());
+    useEffect(() => {
+        const timer = setInterval(() => setNow(new Date()), 30_000);
+        return () => clearInterval(timer);
+    }, []);
+    const hasValidTime = isValidAlarmTime(config.alarmTime);
+    const nextOccurrence = useMemo(() => isValidAlarmTime(config.alarmTime)
+        ? getNextOccurrenceFromTimeString(config.alarmTime, now)
+        : null, [config.alarmTime, now]);
+    const next = nextOccurrence?.toLocaleString(undefined, { weekday: "long", hour: "2-digit", minute: "2-digit" }) ?? "Invalid time";
+    const remaining = nextOccurrence ? formatTimeRemaining(nextOccurrence.getTime() - now.getTime()) : null;
+    const [hour = "--", minute = "--"] = hasValidTime ? config.alarmTime.split(":") : [];
 
     return (
-        <>
-            {/* Big clock card */}
-            <View style={styles.clockCard}>
-                <Text style={styles.clockLabel}>Wake-up time</Text>
-                <View style={styles.clockRow}>
-                    <Text style={styles.clockTime}>
-                        {String(hour12).padStart(2, "0")}:{minute ?? "00"}
-                    </Text>
-                    <Text style={styles.clockAmPm}>{ampm}</Text>
-                </View>
-                {nextOccurrenceText ? <Text style={styles.clockNext}>Next: {nextOccurrenceText}</Text> : null}
-
-                {/* Inline time editor */}
-                <View style={styles.timeInputRow}>
-                    <TextInput
-                        onChangeText={(alarmTime) => onChange({ ...config, alarmTime, isAlarmArmed: false })}
-                        placeholder="07:00"
-                        placeholderTextColor={Colors.inkMuted}
-                        style={styles.timeInput}
-                        value={config.alarmTime}
-                        keyboardType="numbers-and-punctuation"
-                    />
-                    <Text style={styles.timeInputHint}>HH:MM (24-hour)</Text>
-                </View>
+        <View style={styles.screen}>
+            <View style={styles.header}>
+                <Text style={sharedStyles.eyebrow}>MoverUp / Alarm</Text>
+                <View style={styles.statusRow}><View style={[styles.statusDot, config.isAlarmArmed && styles.statusDotArmed]} /><Text style={styles.status}>{config.isAlarmArmed ? "ARMED" : "NOT ARMED"}</Text></View>
             </View>
-
-            {/* Action buttons */}
-            <PrimaryButton label={config.isAlarmArmed ? "✓ Armed — Tap to Re-arm" : "Arm Alarm"} onPress={onArmAlarm} />
-            {/* Status pill */}
-            <View style={[styles.statusPill, config.isAlarmArmed && styles.statusPillArmed]}>
-                <View style={[styles.statusDot, config.isAlarmArmed && styles.statusDotArmed]} />
-                <Text style={[styles.statusText, config.isAlarmArmed && styles.statusTextArmed]}>
-                    {config.isAlarmArmed ? "Alarm armed — 3 QR codes required to dismiss" : "Alarm disarmed"}
-                </Text>
+            <View style={styles.clockBlock}>
+                <Text style={styles.clock}>{hour}:{minute}</Text>
+                <Text style={styles.next}>Next alarm: {next}{remaining ? `  ·  ${remaining}` : ""}</Text>
             </View>
-
+            <View style={styles.timeline}>
+                <View style={styles.timelineItem}><Text style={styles.timelineNumber}>1</Text><Text style={styles.timelineTitle}>Wake alarm</Text><Text style={styles.timelineMeta}>Scan QR 1</Text></View>
+                <View style={styles.timelineRule} />
+                <View style={styles.timelineItem}><Text style={styles.timelineNumber}>2</Text><Text style={styles.timelineTitle}>+{config.checkpoints[1].intervalMinutes} min</Text><Text style={styles.timelineMeta}>Scan QR 2</Text></View>
+                <View style={styles.timelineRule} />
+                <View style={styles.timelineItem}><Text style={styles.timelineNumber}>3</Text><Text style={styles.timelineTitle}>+{config.checkpoints[2].intervalMinutes} min</Text><Text style={styles.timelineMeta}>Scan QR 3</Text></View>
+            </View>
             {scheduleError ? <Text style={styles.error}>{scheduleError}</Text> : null}
-
-            {/* Steps reminder */}
-            <View style={styles.stepsCard}>
-                <Text style={styles.stepsHint}>Scan in order to stop alarm</Text>
-                {config.steps.slice(0, 3).map((step, i) => (
-                    <View key={step.id} style={styles.stepRow}>
-                        <View style={styles.stepBadge}>
-                            <Text style={styles.stepBadgeEmoji}>{step.emoji}</Text>
-                            <Text style={styles.stepBadgeNum}>{i + 1}</Text>
-                        </View>
-                        <Text style={styles.stepRowTitle} numberOfLines={1}>
-                            {step.title}
-                        </Text>
-                        {isValidAlarmTime(config.alarmTime) ? (
-                            <Text style={styles.stepRowTime}>{stepRingTime(config.alarmTime, step.delaySeconds)}</Text>
-                        ) : null}
-                    </View>
-                ))}
+            <PrimaryButton label={config.isAlarmArmed ? "Re-arm alarm" : "Arm alarm"} onPress={onArmAlarm} />
+            {config.isAlarmArmed ? <SecondaryButton label="Disarm alarm" onPress={onDisarmAlarm} /> : null}
+            <View style={styles.lowerActions}>
+                <View style={styles.utilityRow}>
+                    <Pressable onPress={onEdit}><Text style={styles.utility}>Edit</Text></Pressable>
+                    <Pressable onPress={onReprint}><Text style={styles.utility}>Reprint QR codes</Text></Pressable>
+                    <Pressable onPress={onStartDemo}><Text style={styles.utility}>Test alarm</Text></Pressable>
+                </View>
+                <Text style={styles.reliability}>For lock-screen wake, allow notifications, exact alarms, and full-screen alarms when Android asks.</Text>
             </View>
-
-            <View style={styles.secondaryRow}>
-                <SecondaryButton label="Disarm" onPress={onDisarmAlarm} />
-                <SecondaryButton label="Test alarm now" onPress={onStartDemo} />
-            </View>
-            <View style={styles.secondaryRow}>
-                <SecondaryButton label="← Back" onPress={onBack} />
-                <SecondaryButton label="Edit routine" onPress={onResetRoutine} />
-            </View>
-        </>
+        </View>
     );
 }
 
 const styles = StyleSheet.create({
-    clockCard: {
-        backgroundColor: Colors.ink,
-        borderRadius: 24,
-        padding: 24,
-        gap: 8,
-    },
-    clockLabel: {
-        color: Colors.inkMuted,
-        fontSize: 11,
-        fontWeight: "700",
-        letterSpacing: 1.5,
-        textTransform: "uppercase",
-        opacity: 0.7,
-    },
-    clockRow: {
-        flexDirection: "row",
-        alignItems: "flex-end",
-        gap: 8,
-    },
-    clockTime: {
-        color: Colors.white,
-        fontSize: 72,
-        fontWeight: "800",
-        lineHeight: 80,
-        letterSpacing: -2,
-    },
-    clockAmPm: {
-        color: Colors.accent,
-        fontSize: 22,
-        fontWeight: "800",
-        marginBottom: 12,
-    },
-    clockNext: {
-        color: Colors.white,
-        fontSize: 13,
-        opacity: 0.5,
-    },
-    timeInputRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        marginTop: 8,
-        borderTopWidth: 1,
-        borderTopColor: "#FFFFFF18",
-        paddingTop: 12,
-    },
-    timeInput: {
-        color: Colors.white,
-        fontSize: 22,
-        fontWeight: "700",
-        borderBottomWidth: 1.5,
-        borderBottomColor: Colors.accent,
-        paddingVertical: 4,
-        minWidth: 80,
-        textAlign: "center",
-    },
-    timeInputHint: {
-        color: Colors.white,
-        fontSize: 12,
-        opacity: 0.4,
-    },
-    statusPill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        backgroundColor: Colors.surface,
-        borderRadius: 14,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderWidth: 1.5,
-        borderColor: Colors.surfaceAlt,
-    },
-    statusPillArmed: {
-        backgroundColor: "#FFF0E0",
-        borderColor: Colors.accent,
-    },
-    statusDot: {
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-        backgroundColor: Colors.inkMuted,
-    },
-    statusDotArmed: {
-        backgroundColor: Colors.accent,
-    },
-    statusText: {
-        color: Colors.inkMuted,
-        fontSize: 13,
-        flex: 1,
-    },
-    statusTextArmed: {
-        color: Colors.accent,
-        fontWeight: "700",
-    },
-    error: {
-        color: Colors.danger,
-        fontSize: 13,
-        fontWeight: "700",
-        textAlign: "center",
-    },
-    stepsCard: {
-        backgroundColor: Colors.surface,
-        borderRadius: 16,
-        padding: 14,
-        gap: 10,
-        borderWidth: 1.5,
-        borderColor: Colors.surfaceAlt,
-    },
-    stepsHint: {
-        color: Colors.inkMuted,
-        fontSize: 11,
-        fontWeight: "700",
-        letterSpacing: 1,
-        textTransform: "uppercase",
-    },
-    stepRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-    },
-    stepBadge: {
-        width: 38,
-        height: 38,
-        borderRadius: 19,
-        backgroundColor: Colors.accentLight,
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: 1.5,
-        borderColor: Colors.surfaceAlt,
-    },
-    stepBadgeEmoji: {
-        fontSize: 16,
-        position: "absolute",
-    },
-    stepBadgeNum: {
-        color: Colors.accent,
-        fontSize: 8,
-        fontWeight: "800",
-        position: "absolute",
-        bottom: 2,
-        right: 3,
-    },
-    stepRowTitle: {
-        flex: 1,
-        color: Colors.ink,
-        fontSize: 13,
-        fontWeight: "600",
-    },
-    stepRowTime: {
-        color: Colors.accent,
-        fontSize: 13,
-        fontWeight: "800",
-    },
-    secondaryRow: {
-        flexDirection: "row",
-        gap: 10,
-    },
+    screen: { flex: 1, gap: 26 }, header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    statusRow: { flexDirection: "row", alignItems: "center", gap: 7 }, statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.inkMuted }, statusDotArmed: { backgroundColor: Colors.success }, status: { color: Colors.inkMuted, fontSize: 11, fontWeight: "800", letterSpacing: 1.3 },
+    clockBlock: { paddingVertical: 18, borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.surfaceAlt },
+    clock: { color: Colors.ink, fontSize: 88, fontWeight: "200", letterSpacing: -5 }, next: { color: Colors.inkMuted, fontSize: 14 },
+    timeline: { flexDirection: "row", alignItems: "center" }, timelineItem: { alignItems: "center", gap: 4 }, timelineRule: { flex: 1, height: 1, backgroundColor: Colors.surfaceAlt, marginHorizontal: 7 },
+    timelineNumber: { width: 32, height: 32, borderRadius: 16, textAlign: "center", textAlignVertical: "center", backgroundColor: Colors.accentLight, color: Colors.accent, fontWeight: "800" },
+    timelineTitle: { color: Colors.ink, fontSize: 13, fontWeight: "800" }, timelineMeta: { color: Colors.inkMuted, fontSize: 11 },
+    error: { color: Colors.danger, fontSize: 13, fontWeight: "700", lineHeight: 19 },
+    lowerActions: { marginTop: "auto", gap: 22, paddingTop: 64 },
+    utilityRow: { flexDirection: "row", justifyContent: "space-between" }, utility: { color: Colors.accent, fontSize: 13, fontWeight: "700" },
+    reliability: { color: Colors.inkMuted, fontSize: 12, lineHeight: 18, textAlign: "center" },
 });
+
+function formatTimeRemaining(milliseconds: number): string {
+    const totalMinutes = Math.max(0, Math.ceil(milliseconds / 60_000));
+    if (totalMinutes < 1) return "in less than 1 min";
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours === 0) return `in ${minutes} min`;
+    if (minutes === 0) return `in ${hours}h`;
+    return `in ${hours}h ${minutes}m`;
+}

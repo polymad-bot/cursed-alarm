@@ -1,37 +1,27 @@
-export type StepKind = "default" | "custom";
-
-export type AlarmStep = {
+export type AlarmCheckpoint = {
     id: string;
-    title: string;
-    delaySeconds: number;
-    emoji: string;
-    qrLabel: string;
-    kind: StepKind;
+    intervalMinutes: number;
 };
 
 export type AlarmConfig = {
     routineId: string;
-    routineName: string;
     alarmTime: string;
-    soundName: string;
     activationValidated: boolean;
     isAlarmArmed: boolean;
     scheduledNotificationId: string | null;
-    steps: AlarmStep[];
+    checkpoints: [AlarmCheckpoint, AlarmCheckpoint, AlarmCheckpoint];
 };
 
-export type DraftAlarmStep = Partial<AlarmStep> & Pick<AlarmStep, "title">;
-
-export type AlarmRuntimeStatus = "idle" | "ringing" | "waiting" | "completed";
+export type AlarmRuntimeStatus = "ringing" | "waiting" | "completed";
 
 export type AlarmRuntimeState = {
     routineId: string;
     status: AlarmRuntimeStatus;
     startedAt: string;
-    currentStepIndex: number;
-    completedStepIds: string[];
-    nextStepDueAt: string | null;
-    steps: AlarmStep[];
+    currentCheckpointIndex: number;
+    completedCheckpointIds: string[];
+    nextAlarmDueAt: string | null;
+    checkpoints: [AlarmCheckpoint, AlarmCheckpoint, AlarmCheckpoint];
     lastScanAt: string | null;
 };
 

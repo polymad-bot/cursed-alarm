@@ -18,6 +18,7 @@ const NATIVE_FILES = [
   'MoverUpAlarmScheduler.kt',
   'MoverUpAlarmReceiver.kt',
   'MoverUpAlarmBootReceiver.kt',
+  'MoverUpAlarmActivity.kt',
   'MoverUpAlarmForegroundService.kt',
 ];
 
@@ -63,6 +64,17 @@ function ensureReceiver(app, receiver) {
   }
 }
 
+function ensureActivity(app, activity) {
+  if (!app.activity) {
+    app.activity = [];
+  }
+
+  const existing = app.activity.find((entry) => entry?.$?.['android:name'] === activity.$['android:name']);
+  if (!existing) {
+    app.activity.push(activity);
+  }
+}
+
 function ensureMainActivityAlarmAttributes(app) {
   const activity = app.activity?.find((entry) => entry?.$?.['android:name'] === '.MainActivity');
   if (!activity?.$) {
@@ -84,6 +96,20 @@ function ensureNativeFiles(projectRoot, packageName) {
   const fileMap = buildNativeFileMap(packageName);
   for (const fileName of NATIVE_FILES) {
     fs.writeFileSync(path.join(nativeDir, fileName), fileMap[fileName]);
+  }
+
+  const legacyCustomAlarm = path.join(
+    projectRoot,
+    'android',
+    'app',
+    'src',
+    'main',
+    'res',
+    'raw',
+    'moverup_alarm_classic.wav',
+  );
+  if (fs.existsSync(legacyCustomAlarm)) {
+    fs.unlinkSync(legacyCustomAlarm);
   }
 }
 
@@ -123,6 +149,7 @@ function buildNativeFileMap(packageName) {
     'MoverUpAlarmScheduler.kt': buildSchedulerSource(packageName),
     'MoverUpAlarmReceiver.kt': buildReceiverSource(packageName),
     'MoverUpAlarmBootReceiver.kt': buildBootReceiverSource(packageName),
+    'MoverUpAlarmActivity.kt': buildAlarmActivitySource(packageName),
     'MoverUpAlarmForegroundService.kt': buildForegroundServiceSource(packageName),
   };
 }
@@ -272,6 +299,36 @@ class MoverUpAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
   }
 
   @ReactMethod
+  fun scheduleFollowUpAlarm(
+    triggerAtMillis: Double,
+    routineId: String,
+    checkpointIndex: Int,
+    promise: Promise,
+  ) {
+    try {
+      val scheduledId = MoverUpAlarmScheduler.scheduleFollowUpAlarm(
+        reactApplicationContext,
+        triggerAtMillis.toLong(),
+        routineId,
+        checkpointIndex,
+      )
+      promise.resolve(scheduledId)
+    } catch (error: Throwable) {
+      promise.reject("MOVERUP_SCHEDULE_FOLLOW_UP", error)
+    }
+  }
+
+  @ReactMethod
+  fun cancelFollowUpAlarm(promise: Promise) {
+    try {
+      MoverUpAlarmScheduler.cancelFollowUpAlarm(reactApplicationContext)
+      promise.resolve(null)
+    } catch (error: Throwable) {
+      promise.reject("MOVERUP_CANCEL_FOLLOW_UP", error)
+    }
+  }
+
+  @ReactMethod
   fun consumeTriggeredAlarm(promise: Promise) {
     try {
       val payload = MoverUpAlarmScheduler.consumeTriggeredAlarm(reactApplicationContext)
@@ -286,6 +343,7 @@ class MoverUpAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
         putString("routineName", payload.routineName)
         putString("firstStepTitle", payload.firstStepTitle)
         putDouble("triggeredAtMillis", payload.triggeredAtMillis.toDouble())
+        putInt("checkpointIndex", payload.checkpointIndex)
       }
       promise.resolve(map)
     } catch (error: Throwable) {
@@ -315,6 +373,7 @@ function buildSchedulerSource(packageName) {
   return `package ${packageName}
 
 import android.app.AlarmManager
+import android.app.AlarmManager.AlarmClockInfo
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -329,7 +388,9 @@ private const val EXTRA_FIRST_STEP_TITLE = "moverup_first_step_title"
 private const val EXTRA_ALARM_TIME = "moverup_alarm_time"
 private const val EXTRA_TRIGGER_AT_MILLIS = "moverup_trigger_at_millis"
 private const val EXTRA_TRIGGERED_AT_MILLIS = "moverup_triggered_at_millis"
+private const val EXTRA_CHECKPOINT_INDEX = "moverup_checkpoint_index"
 private const val EXACT_ALARM_ACTION = "${packageName}.EXACT_ALARM"
+private const val FOLLOW_UP_ALARM_ACTION = "${packageName}.FOLLOW_UP_ALARM"
 private const val DAY_IN_MILLIS = 24L * 60L * 60L * 1000L
 private const val ALARM_NOTIFICATION_ID = 7301
 
@@ -348,6 +409,7 @@ data class TriggeredAlarmPayload(
   val routineName: String,
   val firstStepTitle: String,
   val triggeredAtMillis: Long,
+  val checkpointIndex: Int,
 )
 
 object MoverUpAlarmScheduler {
@@ -373,8 +435,16 @@ object MoverUpAlarmScheduler {
   }
 
   fun reschedulePersistedAlarm(context: Context) {
-    val current = getScheduledAlarm(context) ?: return
-    scheduleExactAlarm(context, current)
+    val current = getScheduledAlarm(context)
+    if (current != null) {
+      scheduleExactAlarm(context, current)
+    }
+    val followUp = getPersistedFollowUp(context)
+    if (followUp != null && followUp.first > System.currentTimeMillis()) {
+      scheduleFollowUpAlarm(context, followUp.first, followUp.second, followUp.third)
+    } else if (followUp != null) {
+      clearFollowUpAlarm(context)
+    }
   }
 
   fun cancelExactAlarm(context: Context, alarmId: String) {
@@ -387,6 +457,46 @@ object MoverUpAlarmScheduler {
     }
   }
 
+  fun scheduleFollowUpAlarm(
+    context: Context,
+    triggerAtMillis: Long,
+    routineId: String,
+    checkpointIndex: Int,
+  ): String {
+    require(checkpointIndex in 1..2) { "Follow-up checkpoint must be 1 or 2" }
+    val alarmId = "follow-up-${'$'}routineId-${'$'}checkpointIndex"
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    persistFollowUpAlarm(context, triggerAtMillis, routineId, checkpointIndex)
+    alarmManager.setAlarmClock(
+      AlarmClockInfo(triggerAtMillis, createLaunchPendingIntent(context)),
+      createFollowUpPendingIntent(context, alarmId, routineId, checkpointIndex),
+    )
+    return alarmId
+  }
+
+  fun cancelFollowUpAlarm(context: Context) {
+    val followUp = getPersistedFollowUp(context) ?: return
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val alarmId = "follow-up-${'$'}{followUp.second}-${'$'}{followUp.third}"
+    alarmManager.cancel(createFollowUpPendingIntent(context, alarmId, followUp.second, followUp.third))
+    clearFollowUpAlarm(context)
+  }
+
+  fun handleAlarmBroadcast(context: Context, intent: Intent): Intent? {
+    if (intent.action == FOLLOW_UP_ALARM_ACTION) {
+      val routineId = intent.getStringExtra(EXTRA_ROUTINE_ID) ?: return null
+      val checkpointIndex = intent.getIntExtra(EXTRA_CHECKPOINT_INDEX, -1)
+      if (checkpointIndex !in 1..2) return null
+      persistTriggeredFollowUp(context, routineId, checkpointIndex, System.currentTimeMillis())
+      clearFollowUpAlarm(context)
+      return buildServiceIntent(context, routineId, checkpointIndex)
+    }
+
+    persistTriggeredAlarm(context, System.currentTimeMillis())
+    scheduleNextOccurrence(context)
+    return buildServiceIntent(context)
+  }
+
   fun persistTriggeredAlarm(context: Context, triggeredAtMillis: Long) {
     val current = getScheduledAlarm(context) ?: return
     context.getSharedPreferences(MOVERUP_ALARM_PREFS, Context.MODE_PRIVATE).edit()
@@ -395,6 +505,23 @@ object MoverUpAlarmScheduler {
       .putString("trigger_routine_name", current.routineName)
       .putString("trigger_first_step_title", current.firstStepTitle)
       .putLong("trigger_triggered_at_millis", triggeredAtMillis)
+      .putInt("trigger_checkpoint_index", 0)
+      .apply()
+  }
+
+  private fun persistTriggeredFollowUp(
+    context: Context,
+    routineId: String,
+    checkpointIndex: Int,
+    triggeredAtMillis: Long,
+  ) {
+    context.getSharedPreferences(MOVERUP_ALARM_PREFS, Context.MODE_PRIVATE).edit()
+      .putString("trigger_alarm_id", "follow-up-${'$'}routineId-${'$'}checkpointIndex")
+      .putString("trigger_routine_id", routineId)
+      .putString("trigger_routine_name", "MoverUp Alarm")
+      .putString("trigger_first_step_title", "Scan QR ${'$'}{checkpointIndex + 1}")
+      .putLong("trigger_triggered_at_millis", triggeredAtMillis)
+      .putInt("trigger_checkpoint_index", checkpointIndex)
       .apply()
   }
 
@@ -405,6 +532,7 @@ object MoverUpAlarmScheduler {
     val routineName = prefs.getString("trigger_routine_name", null) ?: return null
     val firstStepTitle = prefs.getString("trigger_first_step_title", null) ?: return null
     val triggeredAtMillis = prefs.getLong("trigger_triggered_at_millis", 0L)
+    val checkpointIndex = prefs.getInt("trigger_checkpoint_index", 0)
 
     prefs.edit()
       .remove("trigger_alarm_id")
@@ -412,6 +540,7 @@ object MoverUpAlarmScheduler {
       .remove("trigger_routine_name")
       .remove("trigger_first_step_title")
       .remove("trigger_triggered_at_millis")
+      .remove("trigger_checkpoint_index")
       .apply()
 
     return TriggeredAlarmPayload(
@@ -420,6 +549,7 @@ object MoverUpAlarmScheduler {
       routineName = routineName,
       firstStepTitle = firstStepTitle,
       triggeredAtMillis = triggeredAtMillis,
+      checkpointIndex = checkpointIndex,
     )
   }
 
@@ -446,12 +576,31 @@ object MoverUpAlarmScheduler {
     }
   }
 
+  private fun buildServiceIntent(context: Context, routineId: String, checkpointIndex: Int): Intent {
+    return Intent(context, MoverUpAlarmForegroundService::class.java).apply {
+      putExtra(EXTRA_ALARM_ID, "follow-up-${'$'}routineId-${'$'}checkpointIndex")
+      putExtra(EXTRA_ROUTINE_ID, routineId)
+      putExtra(EXTRA_ROUTINE_NAME, "MoverUp Alarm")
+      putExtra(EXTRA_FIRST_STEP_TITLE, "Scan QR ${'$'}{checkpointIndex + 1}")
+    }
+  }
+
   private fun schedulePendingIntent(context: Context, record: ScheduledAlarmRecord) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    alarmManager.setExactAndAllowWhileIdle(
-      AlarmManager.RTC_WAKEUP,
-      record.triggerAtMillis,
+    val launchIntent = createLaunchPendingIntent(context)
+    alarmManager.setAlarmClock(
+      AlarmClockInfo(record.triggerAtMillis, launchIntent),
       createPendingIntent(context, record.alarmId),
+    )
+  }
+
+  private fun createLaunchPendingIntent(context: Context): PendingIntent {
+    val launchIntent = createLaunchIntent(context) ?: Intent(context, MainActivity::class.java)
+    return PendingIntent.getActivity(
+      context,
+      0,
+      launchIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
   }
 
@@ -466,6 +615,51 @@ object MoverUpAlarmScheduler {
       intent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+  }
+
+  private fun createFollowUpPendingIntent(
+    context: Context,
+    alarmId: String,
+    routineId: String,
+    checkpointIndex: Int,
+  ): PendingIntent {
+    val intent = Intent(context, MoverUpAlarmReceiver::class.java).apply {
+      action = FOLLOW_UP_ALARM_ACTION
+      putExtra(EXTRA_ALARM_ID, alarmId)
+      putExtra(EXTRA_ROUTINE_ID, routineId)
+      putExtra(EXTRA_CHECKPOINT_INDEX, checkpointIndex)
+    }
+    return PendingIntent.getBroadcast(
+      context,
+      alarmId.hashCode(),
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+  }
+
+  private fun persistFollowUpAlarm(context: Context, triggerAtMillis: Long, routineId: String, checkpointIndex: Int) {
+    context.getSharedPreferences(MOVERUP_ALARM_PREFS, Context.MODE_PRIVATE).edit()
+      .putLong("follow_up_trigger_at", triggerAtMillis)
+      .putString("follow_up_routine_id", routineId)
+      .putInt("follow_up_checkpoint_index", checkpointIndex)
+      .apply()
+  }
+
+  private fun getPersistedFollowUp(context: Context): Triple<Long, String, Int>? {
+    val prefs = context.getSharedPreferences(MOVERUP_ALARM_PREFS, Context.MODE_PRIVATE)
+    val triggerAtMillis = prefs.getLong("follow_up_trigger_at", 0L)
+    val routineId = prefs.getString("follow_up_routine_id", null) ?: return null
+    val checkpointIndex = prefs.getInt("follow_up_checkpoint_index", -1)
+    if (triggerAtMillis <= 0L || checkpointIndex !in 1..2) return null
+    return Triple(triggerAtMillis, routineId, checkpointIndex)
+  }
+
+  private fun clearFollowUpAlarm(context: Context) {
+    context.getSharedPreferences(MOVERUP_ALARM_PREFS, Context.MODE_PRIVATE).edit()
+      .remove("follow_up_trigger_at")
+      .remove("follow_up_routine_id")
+      .remove("follow_up_checkpoint_index")
+      .apply()
   }
 
   private fun persistScheduledAlarm(context: Context, record: ScheduledAlarmRecord) {
@@ -531,21 +725,11 @@ import androidx.core.content.ContextCompat
 
 class MoverUpAlarmReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    MoverUpAlarmScheduler.persistTriggeredAlarm(context, System.currentTimeMillis())
-    MoverUpAlarmScheduler.scheduleNextOccurrence(context)
-
-    val serviceIntent = MoverUpAlarmScheduler.buildServiceIntent(context)
+    val serviceIntent = MoverUpAlarmScheduler.handleAlarmBroadcast(context, intent)
     if (serviceIntent != null) {
       ContextCompat.startForegroundService(context, serviceIntent)
     }
 
-    val launchIntent = MoverUpAlarmScheduler.createLaunchIntent(context)
-    if (launchIntent != null) {
-      try {
-        context.startActivity(launchIntent)
-      } catch (_: Throwable) {
-      }
-    }
   }
 }
 `;
@@ -569,6 +753,46 @@ class MoverUpAlarmBootReceiver : BroadcastReceiver() {
 `;
 }
 
+function buildAlarmActivitySource(packageName) {
+  return `package ${packageName}
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+
+class MoverUpAlarmActivity : Activity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+      setShowWhenLocked(true)
+      setTurnScreenOn(true)
+    } else {
+      @Suppress("DEPRECATION")
+      window.addFlags(
+        WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+          WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+      )
+    }
+
+    window.addFlags(
+      WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+        WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON,
+    )
+
+    val launchIntent = MoverUpAlarmScheduler.createLaunchIntent(this)
+      ?: Intent(this, MainActivity::class.java).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+      }
+    startActivity(launchIntent)
+    finish()
+  }
+}
+`;
+}
+
 function buildForegroundServiceSource(packageName) {
   return `package ${packageName}
 
@@ -577,21 +801,28 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 
-private const val FOREGROUND_CHANNEL_ID = "moverup-native-alarm-service"
+private const val FOREGROUND_CHANNEL_ID = "moverup-native-alarm-service-v2"
 private const val FOREGROUND_NOTIFICATION_ID = 7301
 private const val WAKE_LOCK_TIMEOUT_MS = 60_000L
 
 class MoverUpAlarmForegroundService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
+  private var alarmRingtone: Ringtone? = null
+  private var torchCameraId: String? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -599,11 +830,15 @@ class MoverUpAlarmForegroundService : Service() {
     ensureNotificationChannel()
     acquireAlarmWakeLock()
     startForeground(FOREGROUND_NOTIFICATION_ID, buildNotification(intent))
+    startFlashlight()
+    startAlarmSound()
     return START_NOT_STICKY
   }
 
   override fun onDestroy() {
+    stopFlashlight()
     releaseAlarmWakeLock()
+    stopAlarmSound()
     super.onDestroy()
     stopForeground(STOP_FOREGROUND_REMOVE)
   }
@@ -631,13 +866,22 @@ class MoverUpAlarmForegroundService : Service() {
       .setOngoing(true)
       .setAutoCancel(false)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .setDefaults(NotificationCompat.DEFAULT_ALL)
-      .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+      .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+      .setSound(null)
 
     if (contentIntent != null) {
       builder.setContentIntent(contentIntent)
-      builder.setFullScreenIntent(contentIntent, true)
     }
+
+    val fullScreenIntent = PendingIntent.getActivity(
+      this,
+      7302,
+      Intent(this, MoverUpAlarmActivity::class.java).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+      },
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    builder.setFullScreenIntent(fullScreenIntent, true)
 
     return builder.build()
   }
@@ -652,6 +896,67 @@ class MoverUpAlarmForegroundService : Service() {
       setReferenceCounted(false)
       acquire(WAKE_LOCK_TIMEOUT_MS)
     }
+  }
+
+  private fun startAlarmSound() {
+    stopAlarmSound()
+    try {
+      val alarmUri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
+        ?: RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_NOTIFICATION)
+        ?: return
+      val ringtone = RingtoneManager.getRingtone(this, alarmUri) ?: return
+      ringtone.audioAttributes = alarmAudioAttributes()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        ringtone.isLooping = true
+      }
+      ringtone.play()
+      alarmRingtone = ringtone
+    } catch (_: Throwable) {
+      alarmRingtone = null
+    }
+  }
+
+  private fun alarmAudioAttributes(): AudioAttributes =
+    AudioAttributes.Builder()
+      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+      .setUsage(AudioAttributes.USAGE_ALARM)
+      .build()
+
+  private fun stopAlarmSound() {
+    try { alarmRingtone?.stop() } catch (_: Throwable) {}
+    alarmRingtone = null
+  }
+
+  private fun startFlashlight() {
+    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+      return
+    }
+
+    try {
+      val cameraManager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+      val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+        val characteristics = cameraManager.getCameraCharacteristics(id)
+        characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+          characteristics.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+      } ?: cameraManager.cameraIdList.firstOrNull { id ->
+        cameraManager.getCameraCharacteristics(id)
+          .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+      } ?: return
+
+      cameraManager.setTorchMode(cameraId, true)
+      torchCameraId = cameraId
+    } catch (_: Throwable) {
+      torchCameraId = null
+    }
+  }
+
+  private fun stopFlashlight() {
+    val cameraId = torchCameraId ?: return
+    torchCameraId = null
+    try {
+      val cameraManager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+      cameraManager.setTorchMode(cameraId, false)
+    } catch (_: Throwable) {}
   }
 
   private fun releaseAlarmWakeLock() {
@@ -681,11 +986,7 @@ class MoverUpAlarmForegroundService : Service() {
       description = "Foreground alarm handoff for exact Android alarms"
       enableVibration(true)
       lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-      val attributes = AudioAttributes.Builder()
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .setUsage(AudioAttributes.USAGE_ALARM)
-        .build()
-      setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), attributes)
+      setSound(null, null)
     }
     notificationManager.createNotificationChannel(channel)
   }
@@ -707,6 +1008,19 @@ function withMoverUpAndroidAlarm(config) {
     const app = configWithManifest.modResults.manifest.application?.[0];
     if (app) {
       ensureMainActivityAlarmAttributes(app);
+
+      ensureActivity(app, {
+        $: {
+          'android:name': '.MoverUpAlarmActivity',
+          'android:enabled': 'true',
+          'android:exported': 'false',
+          'android:excludeFromRecents': 'true',
+          'android:noHistory': 'true',
+          'android:showWhenLocked': 'true',
+          'android:turnScreenOn': 'true',
+          'android:theme': '@style/AppTheme',
+        },
+      });
 
       ensureService(app, {
         $: {

@@ -8,6 +8,7 @@ export type NativeTriggeredAlarm = {
   routineName: string;
   firstStepTitle: string;
   triggeredAtMillis: number;
+  checkpointIndex: number;
 };
 
 type MoverUpAlarmNativeModule = {
@@ -25,6 +26,8 @@ type MoverUpAlarmNativeModule = {
     alarmTime: string,
   ) => Promise<string>;
   cancelExactAlarm: (identifier: string) => Promise<void>;
+  scheduleFollowUpAlarm: (triggerAtMillis: number, routineId: string, checkpointIndex: number) => Promise<string>;
+  cancelFollowUpAlarm: () => Promise<void>;
   consumeTriggeredAlarm: () => Promise<NativeTriggeredAlarm | null>;
   dismissAlarm: () => Promise<void>;
 };
@@ -93,6 +96,21 @@ export async function cancelNativeExactAlarm(identifier: string): Promise<void> 
   }
 
   await nativeAlarmModule.cancelExactAlarm(identifier);
+}
+
+export async function scheduleNativeFollowUpAlarm(
+  triggerAtMillis: number,
+  routineId: string,
+  checkpointIndex: number,
+): Promise<string> {
+  if (!nativeAlarmModule) {
+    throw new Error('Native alarm module is not available.');
+  }
+  return nativeAlarmModule.scheduleFollowUpAlarm(triggerAtMillis, routineId, checkpointIndex);
+}
+
+export async function cancelNativeFollowUpAlarm(): Promise<void> {
+  await nativeAlarmModule?.cancelFollowUpAlarm();
 }
 
 export async function consumeNativeTriggeredAlarm(): Promise<NativeTriggeredAlarm | null> {

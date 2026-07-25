@@ -8,6 +8,7 @@ import {
   canNativeModuleScheduleExactAlarms,
   canNativeModuleUseFullScreenIntent,
   cancelNativeExactAlarm,
+  cancelNativeFollowUpAlarm,
   consumeNativeTriggeredAlarm,
   dismissNativeAlarm,
   openNativeExactAlarmSettings,
@@ -15,13 +16,12 @@ import {
   openNativeNotificationSettings,
   isNativeExactAlarmModuleAvailable,
   scheduleNativeExactAlarm,
+  scheduleNativeFollowUpAlarm,
   type NativeTriggeredAlarm,
 } from './nativeAlarmModule';
 
 export type ScheduleDailyAlarmArgs = {
   routineId: string;
-  routineName: string;
-  firstStepTitle: string;
   alarmTime: string;
 };
 
@@ -81,14 +81,18 @@ export async function scheduleDailyAlarm(args: ScheduleDailyAlarmArgs): Promise<
   const backend = await getAlarmSchedulingBackend();
 
   if (backend === 'native-exact-alarm') {
-    const request = buildNativeAlarmScheduleRequest(args);
+    const request = buildNativeAlarmScheduleRequest({
+      ...args,
+      routineName: 'MoverUp Alarm',
+      firstStepTitle: 'Scan QR 1',
+    });
     const identifier = await scheduleNativeExactAlarm(request);
     return { identifier, backend };
   }
 
   const identifier = await Notifications.scheduleNotificationAsync({
     content: {
-      ...buildDailyAlarmNotificationContent(args.routineName, args.firstStepTitle),
+      ...buildDailyAlarmNotificationContent('MoverUp Alarm', 'Scan QR 1'),
       sound: 'default',
       priority: Notifications.AndroidNotificationPriority.MAX,
       sticky: true,
@@ -111,6 +115,32 @@ export async function cancelScheduledAlarm(identifier: string | null | undefined
     Notifications.cancelScheduledNotificationAsync(identifier),
     cancelNativeExactAlarm(identifier),
   ]);
+}
+
+export async function scheduleFollowUpAlarm(args: {
+  routineId: string;
+  checkpointIndex: number;
+  triggerAtMillis: number;
+}): Promise<string> {
+  if (isNativeExactAlarmModuleAvailable()) {
+    return scheduleNativeFollowUpAlarm(args.triggerAtMillis, args.routineId, args.checkpointIndex);
+  }
+
+  return Notifications.scheduleNotificationAsync({
+    content: {
+      title: `Alarm ${args.checkpointIndex + 1}`,
+      body: `Scan QR ${args.checkpointIndex + 1}`,
+      sound: 'default',
+      priority: Notifications.AndroidNotificationPriority.MAX,
+      sticky: true,
+      data: { type: 'follow-up-alarm', checkpointIndex: args.checkpointIndex },
+    },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(args.triggerAtMillis) },
+  });
+}
+
+export async function cancelFollowUpAlarm() {
+  await cancelNativeFollowUpAlarm();
 }
 
 export async function consumeTriggeredAlarm(): Promise<NativeTriggeredAlarm | null> {
