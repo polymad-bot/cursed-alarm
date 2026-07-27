@@ -4,10 +4,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 
-import { DEFAULT_CONFIG } from "./src/data/defaultSteps";
+import { DEFAULT_CONFIG } from "./src/data/alarmDefaults";
 import { ActivationScreen } from "./src/features/activation/ActivationScreen";
 import { AlarmScreen } from "./src/features/alarm/AlarmScreen";
 import { createAlarmRuntimeState } from "./src/features/alarm/alarmRuntime";
+import { AlarmGuideScreen } from "./src/features/help/AlarmGuideScreen";
 import { PrintSheetScreen } from "./src/features/print/PrintSheetScreen";
 import { getNextOccurrenceFromTimeString, isValidAlarmTime } from "./src/features/schedule/alarmSchedule";
 import {
@@ -32,7 +33,7 @@ import { Colors } from "./src/features/ui";
 Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }) });
 
 const STORAGE_KEY = "moverup-alarm/config-v1";
-type AppScreen = "setup" | "print" | "activation" | "schedule" | "alarm";
+type AppScreen = "setup" | "print" | "activation" | "schedule" | "alarm" | "guide";
 
 export default function App() {
     const [config, setConfig] = useState<AlarmConfig>(DEFAULT_CONFIG);
@@ -41,32 +42,47 @@ export default function App() {
     const [setupError, setSetupError] = useState<string | null>(null);
     const [scheduleError, setScheduleError] = useState<string | null>(null);
     const [nativeAlarmPresentationActive, setNativeAlarmPresentationActive] = useState(false);
+    const [activeAlarmRinging, setActiveAlarmRinging] = useState(false);
     const [hydrated, setHydrated] = useState(false);
     const configRef = useRef(config);
+    const runtimeRef = useRef<AlarmRuntimeState | null>(null);
+    const activeNativeAlarmIdRef = useRef<string | null>(null);
 
     useEffect(() => { configRef.current = config; }, [config]);
+    useEffect(() => { runtimeRef.current = runtime; }, [runtime]);
     useEffect(() => { if (Platform.OS === "android") void ensureAlarmNotificationChannel(); }, []);
 
-    const launchAlarm = async (current: AlarmConfig, checkpointIndex = 0, keepNativePresentation = false) => {
+    const launchAlarm = async (current: AlarmConfig, alarmIndex = 0, keepNativePresentation = false) => {
         // Native playback must continue while Android is locked. It is stopped only after a valid scan.
         if (!keepNativePresentation) {
             await dismissActiveAlarm();
         }
         setNativeAlarmPresentationActive(keepNativePresentation);
-        setRuntime(createAlarmRuntimeState({
+        setActiveAlarmRinging(keepNativePresentation);
+        const nextRuntime = createAlarmRuntimeState({
             routineId: current.routineId,
-            checkpoints: current.checkpoints,
+            followUpIntervals: current.followUpIntervals,
             startedAt: new Date().toISOString(),
-            currentCheckpointIndex: checkpointIndex,
-        }));
+            currentAlarmIndex: alarmIndex,
+        });
+        runtimeRef.current = nextRuntime;
+        setRuntime(nextRuntime);
         setScreen("alarm");
     };
 
-    const consumeNativeAlarm = async () => {
+    const consumeNativeAlarm = async (forceOpen = false) => {
         const triggered = await consumeTriggeredAlarm();
         if (triggered && triggered.routineId === configRef.current.routineId) {
-            await launchAlarm(configRef.current, triggered.checkpointIndex, true);
+            setActiveAlarmRinging(true);
+            if (activeNativeAlarmIdRef.current === triggered.alarmId && runtimeRef.current) {
+                if (forceOpen) setScreen("alarm");
+                return;
+            }
+            activeNativeAlarmIdRef.current = triggered.alarmId;
+            await launchAlarm(configRef.current, triggered.alarmIndex, true);
+            return;
         }
+        setActiveAlarmRinging(false);
     };
 
     useEffect(() => {
@@ -90,10 +106,10 @@ export default function App() {
                     setConfig((previous) => ({ ...previous, isAlarmArmed: false, scheduledNotificationId: null }));
                 }
             }
-            const checkpointIndex = data.type === "follow-up-alarm" && typeof data.checkpointIndex === "number"
-                ? data.checkpointIndex
+            const alarmIndex = data.type === "follow-up-alarm" && typeof data.alarmIndex === "number"
+                ? data.alarmIndex
                 : 0;
-            await launchAlarm(current, checkpointIndex);
+            await launchAlarm(current, alarmIndex);
         };
         const received = Notifications.addNotificationReceivedListener((event) => {
             const data = event.request.content.data;
@@ -161,24 +177,19 @@ export default function App() {
         } catch (error) { setScheduleError(error instanceof Error ? error.message : "Could not arm the alarm."); }
     };
 
-    const disarm = async () => {
-        await cancelScheduledAlarm(config.scheduledNotificationId);
-        await cancelFollowUpAlarm();
-        await dismissActiveAlarm();
-        setConfig((current) => ({ ...current, isAlarmArmed: false, scheduledNotificationId: null }));
-        setScheduleError(null);
-    };
-
     const handleRuntimeChange = async (next: AlarmRuntimeState) => {
+        runtimeRef.current = next;
         setRuntime(next);
         if (next.status !== "ringing" && nativeAlarmPresentationActive) {
             await dismissActiveAlarm();
             setNativeAlarmPresentationActive(false);
+            setActiveAlarmRinging(false);
+            activeNativeAlarmIdRef.current = null;
         }
         if (next.status === "waiting" && next.nextAlarmDueAt) {
             await scheduleFollowUpAlarm({
                 routineId: next.routineId,
-                checkpointIndex: next.currentCheckpointIndex,
+                alarmIndex: next.currentAlarmIndex,
                 triggerAtMillis: new Date(next.nextAlarmDueAt).getTime(),
             });
         } else if (next.status === "completed") {
@@ -187,7 +198,7 @@ export default function App() {
     };
 
     if (!hydrated) return <SafeAreaView style={styles.loading}><ActivityIndicator color={Colors.accent} /><Text style={styles.loadingText}>Loading alarm...</Text></SafeAreaView>;
-    if (screen === "alarm" && runtime) return <><StatusBar style="dark" /><AlarmScreen runtime={runtime} useNativePresentation={nativeAlarmPresentationActive} onRuntimeChange={(next) => void handleRuntimeChange(next)} onReset={() => { void dismissActiveAlarm(); void cancelFollowUpAlarm(); setNativeAlarmPresentationActive(false); setRuntime(null); setScreen("schedule"); }} /></>;
+    if (screen === "alarm" && runtime) return <><StatusBar style="dark" /><AlarmScreen runtime={runtime} useNativePresentation={nativeAlarmPresentationActive} onRuntimeChange={(next) => void handleRuntimeChange(next)} onReset={() => { void dismissActiveAlarm(); void cancelFollowUpAlarm(); setNativeAlarmPresentationActive(false); setActiveAlarmRinging(false); activeNativeAlarmIdRef.current = null; runtimeRef.current = null; setRuntime(null); setScreen("schedule"); }} /></>;
 
     return (
         <SafeAreaView style={styles.safeArea}>
@@ -196,7 +207,8 @@ export default function App() {
                 {screen === "setup" ? <SetupScreen config={config} errorMessage={setupError} onChange={setConfig} onContinue={() => void continueFromSetup()} /> : null}
                 {screen === "print" ? <PrintSheetScreen onBack={() => setScreen(config.activationValidated ? "schedule" : "setup")} onContinue={() => setScreen(config.activationValidated ? "schedule" : "activation")} /> : null}
                 {screen === "activation" ? <ActivationScreen onActivated={activate} onBack={() => setScreen("print")} /> : null}
-                {screen === "schedule" ? <ScheduleScreen config={config} onArmAlarm={() => void arm()} onDisarmAlarm={() => void disarm()} onEdit={() => setScreen("setup")} onReprint={() => setScreen("print")} onStartDemo={() => void launchAlarm(config)} scheduleError={scheduleError} /> : null}
+                {screen === "schedule" ? <ScheduleScreen config={config} activeAlarmRinging={activeAlarmRinging} onArmAlarm={() => void arm()} onOpenScanner={() => void consumeNativeAlarm(true)} onEdit={() => setScreen("setup")} onReprint={() => setScreen("print")} onOpenGuide={() => setScreen("guide")} scheduleError={scheduleError} /> : null}
+                {screen === "guide" ? <AlarmGuideScreen onBack={() => setScreen("schedule")} /> : null}
             </ScrollView>
         </SafeAreaView>
     );

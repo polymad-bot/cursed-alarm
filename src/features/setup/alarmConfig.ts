@@ -1,4 +1,9 @@
-import { DEFAULT_CHECKPOINTS, DEFAULT_CONFIG } from "../../data/defaultSteps";
+import {
+    DEFAULT_CONFIG,
+    DEFAULT_FOLLOW_UP_INTERVAL_MINUTES,
+    DEFAULT_FOLLOW_UP_INTERVALS,
+    MAX_ALARM_COUNT,
+} from "../../data/alarmDefaults";
 import type { AlarmConfig } from "../../types/alarm";
 import { isValidAlarmTime } from "../schedule/alarmSchedule";
 
@@ -11,16 +16,22 @@ export function sanitizeIntervalMinutes(value: unknown, fallback: number): numbe
 }
 
 export function migrateAlarmConfig(value: unknown): AlarmConfig {
-    if (!value || typeof value !== "object") return DEFAULT_CONFIG;
+    if (!value || typeof value !== "object") return { ...DEFAULT_CONFIG, followUpIntervals: [...DEFAULT_FOLLOW_UP_INTERVALS] };
     const raw = value as Record<string, unknown>;
     const legacySteps = Array.isArray(raw.steps) ? raw.steps : [];
     const checkpoints = Array.isArray(raw.checkpoints) ? raw.checkpoints : [];
-    const intervalAt = (index: 1 | 2, fallback: number) => {
-        const checkpoint = checkpoints[index] as Record<string, unknown> | undefined;
-        const legacy = legacySteps[index] as Record<string, unknown> | undefined;
-        const legacyMinutes = typeof legacy?.delaySeconds === "number" ? Math.round(legacy.delaySeconds / 60) : undefined;
-        return sanitizeIntervalMinutes(checkpoint?.intervalMinutes ?? legacyMinutes, fallback);
-    };
+    const savedFollowUps = Array.isArray(raw.followUpIntervals) ? raw.followUpIntervals : null;
+    const legacySource = checkpoints.length > 0 ? checkpoints.slice(1) : legacySteps.slice(1);
+    const source = savedFollowUps ?? (legacySource.length > 0 ? legacySource : DEFAULT_FOLLOW_UP_INTERVALS);
+    const followUpIntervals = source.slice(0, MAX_ALARM_COUNT - 1).map((item, index) => {
+        const record = item && typeof item === "object" ? item as Record<string, unknown> : null;
+        const legacyMinutes = typeof record?.delaySeconds === "number"
+            ? Math.round(record.delaySeconds / 60)
+            : undefined;
+        const value = record?.intervalMinutes ?? legacyMinutes ?? item;
+        const fallback = savedFollowUps === null && index === 1 ? 10 : DEFAULT_FOLLOW_UP_INTERVAL_MINUTES;
+        return sanitizeIntervalMinutes(value, fallback);
+    });
 
     const alarmTime = typeof raw.alarmTime === "string" && isValidAlarmTime(raw.alarmTime)
         ? raw.alarmTime
@@ -36,17 +47,27 @@ export function migrateAlarmConfig(value: unknown): AlarmConfig {
             activationValidated && typeof raw.scheduledNotificationId === "string"
                 ? raw.scheduledNotificationId
                 : null,
-        checkpoints: [
-            { ...DEFAULT_CHECKPOINTS[0] },
-            { ...DEFAULT_CHECKPOINTS[1], intervalMinutes: intervalAt(1, 5) },
-            { ...DEFAULT_CHECKPOINTS[2], intervalMinutes: intervalAt(2, 10) },
-        ],
+        followUpIntervals,
     };
 }
 
-export function updateCheckpointInterval(config: AlarmConfig, index: 1 | 2, value: number): AlarmConfig {
-    const checkpoints = config.checkpoints.map((checkpoint, checkpointIndex) =>
-        checkpointIndex === index ? { ...checkpoint, intervalMinutes: value } : checkpoint,
-    ) as AlarmConfig["checkpoints"];
-    return { ...config, checkpoints, isAlarmArmed: false, scheduledNotificationId: null };
+export function updateFollowUpInterval(config: AlarmConfig, index: number, value: number): AlarmConfig {
+    const followUpIntervals = config.followUpIntervals.map((interval, intervalIndex) =>
+        intervalIndex === index ? sanitizeIntervalMinutes(value, interval) : interval,
+    );
+    return disarmedConfig(config, followUpIntervals);
+}
+
+export function addFollowUpAlarm(config: AlarmConfig): AlarmConfig {
+    if (config.followUpIntervals.length >= MAX_ALARM_COUNT - 1) return config;
+    return disarmedConfig(config, [...config.followUpIntervals, DEFAULT_FOLLOW_UP_INTERVAL_MINUTES]);
+}
+
+export function removeFollowUpAlarm(config: AlarmConfig, index: number): AlarmConfig {
+    if (index < 0 || index >= config.followUpIntervals.length) return config;
+    return disarmedConfig(config, config.followUpIntervals.filter((_, intervalIndex) => intervalIndex !== index));
+}
+
+function disarmedConfig(config: AlarmConfig, followUpIntervals: number[]): AlarmConfig {
+    return { ...config, followUpIntervals, isAlarmArmed: false, scheduledNotificationId: null };
 }

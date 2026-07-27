@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-The app entry points are `index.ts`, `App.tsx`, and the Expo configuration in `app.json`. Application code lives under `src/`: keep screens and domain logic grouped by feature in `src/features/<feature>/`, shared types in `src/types/`, and defaults in `src/data/`. Unit tests currently live in `src/__tests__/`. Static images and alarm sounds belong in `assets/`; architecture notes and plans belong in `docs/`.
+The app entry points are `index.ts`, `App.tsx`, and the Expo configuration in `app.json`. Application code lives under `src/`: keep screens and domain logic grouped by feature in `src/features/<feature>/`, shared types in `src/types/`, and defaults in `src/data/`. Unit tests currently live in `src/__tests__/`. Static images belong in `assets/`; architecture notes and plans belong in `docs/`.
 
 `plugins/withMoverUpAndroidAlarm.js` generates the native exact-alarm integration during Expo prebuild. Treat that plugin as the source of truth for generated native behavior. The `android/` directory is generated and contains Gradle build output; avoid committing caches or generated artifacts.
 

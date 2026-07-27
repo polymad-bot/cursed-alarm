@@ -1,15 +1,10 @@
-export type AlarmCheckpoint = {
-    id: string;
-    intervalMinutes: number;
-};
-
 export type AlarmConfig = {
     routineId: string;
     alarmTime: string;
     activationValidated: boolean;
     isAlarmArmed: boolean;
     scheduledNotificationId: string | null;
-    checkpoints: [AlarmCheckpoint, AlarmCheckpoint, AlarmCheckpoint];
+    followUpIntervals: number[];
 };
 
 export type AlarmRuntimeStatus = "ringing" | "waiting" | "completed";
@@ -18,13 +13,8 @@ export type AlarmRuntimeState = {
     routineId: string;
     status: AlarmRuntimeStatus;
     startedAt: string;
-    currentCheckpointIndex: number;
-    completedCheckpointIds: string[];
+    currentAlarmIndex: number;
     nextAlarmDueAt: string | null;
-    checkpoints: [AlarmCheckpoint, AlarmCheckpoint, AlarmCheckpoint];
+    followUpIntervals: number[];
     lastScanAt: string | null;
-};
-
-export type ParsedQrPayload = {
-    stepIndex: number;
 };

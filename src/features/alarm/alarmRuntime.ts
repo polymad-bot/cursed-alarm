@@ -1,5 +1,5 @@
-import type { AlarmCheckpoint, AlarmRuntimeState } from "../../types/alarm";
-import { parseStepQrPayload } from "../qr/createStepQrPayload";
+import type { AlarmRuntimeState } from "../../types/alarm";
+import { isSharedQrPayload } from "../qr/sharedQrPayload";
 
 function addMinutes(iso: string, minutes: number): string {
     return new Date(new Date(iso).getTime() + minutes * 60_000).toISOString();
@@ -7,53 +7,43 @@ function addMinutes(iso: string, minutes: number): string {
 
 export function createAlarmRuntimeState(args: {
     routineId: string;
-    checkpoints: [AlarmCheckpoint, AlarmCheckpoint, AlarmCheckpoint];
+    followUpIntervals: number[];
     startedAt: string;
-    currentCheckpointIndex?: number;
+    currentAlarmIndex?: number;
 }): AlarmRuntimeState {
-    const currentCheckpointIndex = Math.min(2, Math.max(0, args.currentCheckpointIndex ?? 0));
+    const finalAlarmIndex = args.followUpIntervals.length;
+    const currentAlarmIndex = Math.min(finalAlarmIndex, Math.max(0, args.currentAlarmIndex ?? 0));
     return {
         routineId: args.routineId,
         status: "ringing",
         startedAt: args.startedAt,
-        currentCheckpointIndex,
-        completedCheckpointIds: args.checkpoints.slice(0, currentCheckpointIndex).map((checkpoint) => checkpoint.id),
+        currentAlarmIndex,
         nextAlarmDueAt: null,
-        checkpoints: args.checkpoints,
+        followUpIntervals: [...args.followUpIntervals],
         lastScanAt: null,
     };
 }
 
 export function validateAlarmScan(runtime: AlarmRuntimeState, scannedValue: string) {
-    try {
-        const parsed = parseStepQrPayload(scannedValue);
-        if (parsed.stepIndex !== runtime.currentCheckpointIndex) {
-            return { isValid: false, reason: `Scan QR ${runtime.currentCheckpointIndex + 1}.` };
-        }
-        return { isValid: true };
-    } catch (error) {
-        return { isValid: false, reason: error instanceof Error ? error.message : "Could not read that QR code." };
-    }
+    return isSharedQrPayload(scannedValue)
+        ? { isValid: true }
+        : { isValid: false, reason: "Scan your printed MoverUp QR code." };
 }
 
 export function advanceAlarm(runtime: AlarmRuntimeState, scannedValue: string, scannedAt: string): AlarmRuntimeState {
     const validation = validateAlarmScan(runtime, scannedValue);
     if (!validation.isValid) throw new Error(validation.reason ?? "Invalid alarm scan.");
 
-    const current = runtime.checkpoints[runtime.currentCheckpointIndex];
-    const completedCheckpointIds = [...runtime.completedCheckpointIds, current.id];
-    const nextIndex = runtime.currentCheckpointIndex + 1;
-    const next = runtime.checkpoints[nextIndex];
-    if (!next) {
-        return { ...runtime, status: "completed", completedCheckpointIds, nextAlarmDueAt: null, lastScanAt: scannedAt };
+    const nextIndex = runtime.currentAlarmIndex + 1;
+    if (nextIndex > runtime.followUpIntervals.length) {
+        return { ...runtime, status: "completed", nextAlarmDueAt: null, lastScanAt: scannedAt };
     }
 
     return {
         ...runtime,
         status: "waiting",
-        currentCheckpointIndex: nextIndex,
-        completedCheckpointIds,
-        nextAlarmDueAt: addMinutes(scannedAt, next.intervalMinutes),
+        currentAlarmIndex: nextIndex,
+        nextAlarmDueAt: addMinutes(scannedAt, runtime.followUpIntervals[nextIndex - 1]),
         lastScanAt: scannedAt,
     };
 }

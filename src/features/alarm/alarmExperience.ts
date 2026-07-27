@@ -2,8 +2,6 @@ import { getNextOccurrenceFromTimeString } from '../schedule/alarmSchedule';
 
 export const ALARM_CHANNEL_ID = 'moverup-alarm-channel';
 
-const VOLUME_RAMP_TEMPLATE = [0.25, 0.45, 0.65, 0.8, 0.9, 1] as const;
-
 export function buildOneShotAlarmTrigger(alarmTime: string, now: Date = new Date()) {
   return {
     type: 'date' as const,
@@ -11,7 +9,6 @@ export function buildOneShotAlarmTrigger(alarmTime: string, now: Date = new Date
     date: getNextOccurrenceFromTimeString(alarmTime, now),
   };
 }
-
 export function buildAlarmChannelSpec() {
   return {
     name: 'MoverUp Alarm',
@@ -34,9 +31,4 @@ export function buildAlarmChannelSpec() {
       },
     },
   };
-}
-
-export function buildSnoozeRamp(stepCount: number): number[] {
-  const safeCount = Math.max(0, Math.floor(stepCount));
-  return VOLUME_RAMP_TEMPLATE.slice(0, Math.min(safeCount + 1, VOLUME_RAMP_TEMPLATE.length));
 }

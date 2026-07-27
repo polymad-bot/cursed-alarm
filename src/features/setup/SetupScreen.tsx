@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { MAX_ALARM_COUNT } from "../../data/alarmDefaults";
 import type { AlarmConfig } from "../../types/alarm";
 import { isValidAlarmTime } from "../schedule/alarmSchedule";
 import { Colors, PrimaryButton, sharedStyles } from "../ui";
-import { updateCheckpointInterval } from "./alarmConfig";
+import { addFollowUpAlarm, removeFollowUpAlarm, updateFollowUpInterval } from "./alarmConfig";
 
 type SetupScreenProps = {
     config: AlarmConfig;
@@ -72,8 +73,8 @@ export function SetupScreen({ config, onChange, onContinue, errorMessage }: Setu
         <View style={styles.screen}>
             <View style={styles.header}>
                 <Text style={sharedStyles.eyebrow}>MoverUp / Setup</Text>
-                <Text style={sharedStyles.title}>Set your first alarm.</Text>
-                <Text style={sharedStyles.subtitle}>Three alarms. Three printed QR codes. Scan each one to move forward.</Text>
+                <Text style={sharedStyles.title}>Set your alarm sequence.</Text>
+                <Text style={sharedStyles.subtitle}>Choose up to ten alarms. The same reusable QR code stops every one.</Text>
             </View>
 
             <View style={styles.timeSection}>
@@ -109,24 +110,46 @@ export function SetupScreen({ config, onChange, onContinue, errorMessage }: Setu
             </View>
 
             <View style={styles.rule} />
-            <View style={styles.intervalSection}>
-                <View style={styles.intervalHeader}>
-                    <Text style={styles.intervalTitle}>Alarm 2</Text>
-                    <Text style={styles.intervalCopy}>after you scan QR 1</Text>
+            <View style={styles.sequenceHeader}>
+                <View>
+                    <Text style={styles.label}>ALARM SEQUENCE</Text>
+                    <Text style={styles.sequenceCount}>{config.followUpIntervals.length + 1} of {MAX_ALARM_COUNT} alarms</Text>
                 </View>
-                <IntervalControl value={config.checkpoints[1].intervalMinutes} onChange={(value) => onChange(updateCheckpointInterval(config, 1, value))} />
             </View>
-            <View style={styles.rule} />
-            <View style={styles.intervalSection}>
-                <View style={styles.intervalHeader}>
-                    <Text style={styles.intervalTitle}>Alarm 3</Text>
-                    <Text style={styles.intervalCopy}>after you scan QR 2</Text>
+            <View style={styles.firstAlarmRow}>
+                <Text style={styles.intervalTitle}>Alarm 1</Text>
+                <Text style={styles.intervalCopy}>at your wake time</Text>
+            </View>
+            {config.followUpIntervals.map((interval, index) => (
+                <View key={`follow-up-${index}`} style={styles.followUpBlock}>
+                    <View style={styles.intervalHeader}>
+                        <View style={styles.intervalHeadingCopy}>
+                            <Text style={styles.intervalTitle}>Alarm {index + 2}</Text>
+                            <Text style={styles.intervalCopy}>after the previous scan</Text>
+                        </View>
+                        <Pressable accessibilityLabel={`Remove alarm ${index + 2}`} onPress={() => onChange(removeFollowUpAlarm(config, index))}>
+                            <Text style={styles.removeAction}>Remove</Text>
+                        </Pressable>
+                    </View>
+                    <IntervalControl value={interval} onChange={(value) => onChange(updateFollowUpInterval(config, index, value))} />
                 </View>
-                <IntervalControl value={config.checkpoints[2].intervalMinutes} onChange={(value) => onChange(updateCheckpointInterval(config, 2, value))} />
-            </View>
+            ))}
+            {config.followUpIntervals.length < MAX_ALARM_COUNT - 1 ? (
+                <Pressable
+                    accessibilityLabel="Add another alarm"
+                    accessibilityRole="button"
+                    onPress={() => onChange(addFollowUpAlarm(config))}
+                    style={({ pressed }) => [styles.addAction, pressed && styles.addActionPressed]}
+                >
+                    <View style={styles.addIcon}>
+                        <Text style={styles.addIconText}>+</Text>
+                    </View>
+                    <Text style={styles.addActionText}>Add another alarm</Text>
+                </Pressable>
+            ) : null}
 
             {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
-            <PrimaryButton label="Continue to QR codes" onPress={onContinue} />
+            <PrimaryButton label="Continue to QR code" onPress={onContinue} />
         </View>
     );
 }
@@ -142,10 +165,20 @@ const styles = StyleSheet.create({
     inputInvalid: { borderBottomColor: Colors.danger },
     hint: { color: Colors.inkMuted, fontSize: 13 },
     rule: { height: 1, backgroundColor: Colors.surfaceAlt },
-    intervalSection: { gap: 16 },
-    intervalHeader: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+    sequenceHeader: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 16 },
+    sequenceCount: { color: Colors.inkMuted, fontSize: 13, marginTop: 5 },
+    addAction: { minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderColor: Colors.surfaceAlt, backgroundColor: Colors.bg },
+    addActionPressed: { backgroundColor: Colors.accentLight },
+    addIcon: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: Colors.accent },
+    addIconText: { color: Colors.white, fontSize: 20, fontWeight: "500", lineHeight: 23 },
+    addActionText: { color: Colors.accent, fontSize: 14, fontWeight: "800" },
+    firstAlarmRow: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingVertical: 2 },
+    followUpBlock: { gap: 12, paddingTop: 18, borderTopWidth: 1, borderTopColor: Colors.surfaceAlt },
+    intervalHeader: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
+    intervalHeadingCopy: { flexDirection: "row", alignItems: "baseline", gap: 8 },
     intervalTitle: { color: Colors.ink, fontSize: 20, fontWeight: "800" },
     intervalCopy: { color: Colors.inkMuted, fontSize: 14 },
+    removeAction: { color: Colors.danger, fontSize: 12, fontWeight: "700", paddingVertical: 8 },
     intervalControl: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: Colors.surfaceAlt },
     intervalButton: { width: 64, height: 64, alignItems: "center", justifyContent: "center", backgroundColor: Colors.accentLight },
     intervalButtonText: { color: Colors.accent, fontSize: 28, fontWeight: "400" },

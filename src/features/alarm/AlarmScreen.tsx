@@ -50,25 +50,27 @@ export function AlarmScreen({ runtime, useNativePresentation, onRuntimeChange, o
     }, [locked, runtime, onRuntimeChange]);
 
     if (runtime.status === "completed") {
-        return <View style={styles.centerScreen}><Text style={styles.eyebrow}>COMPLETE</Text><Text style={styles.completeTitle}>You are up.</Text><Text style={styles.centerCopy}>All three QR codes were scanned.</Text><Pressable onPress={onReset} style={styles.blueButton}><Text style={styles.blueButtonText}>Back to alarm</Text></Pressable></View>;
+        return <View style={styles.centerScreen}><Text style={styles.eyebrow}>COMPLETE</Text><Text style={styles.completeTitle}>You are up.</Text><Text style={styles.centerCopy}>Your full alarm sequence is complete.</Text><Pressable onPress={onReset} style={styles.blueButton}><Text style={styles.blueButtonText}>Back to alarm</Text></Pressable></View>;
     }
 
     if (runtime.status === "waiting") {
         const due = runtime.nextAlarmDueAt ? new Date(runtime.nextAlarmDueAt) : null;
-        return <View style={styles.centerScreen}><Text style={styles.eyebrow}>NEXT ALARM</Text><Text style={styles.waitTitle}>Alarm {runtime.currentCheckpointIndex + 1}</Text><Text style={styles.waitTime}>{due?.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</Text><Text style={styles.centerCopy}>It will ring {runtime.checkpoints[runtime.currentCheckpointIndex].intervalMinutes} minutes after your last scan.</Text>{__DEV__ ? <Pressable onPress={onReset}><Text style={styles.devExit}>Exit test</Text></Pressable> : null}</View>;
+        const interval = runtime.followUpIntervals[runtime.currentAlarmIndex - 1];
+        return <View style={styles.centerScreen}><Text style={styles.eyebrow}>NEXT ALARM</Text><Text style={styles.waitTitle}>Alarm {runtime.currentAlarmIndex + 1}</Text><Text style={styles.waitTime}>{due?.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</Text><Text style={styles.centerCopy}>It will ring {interval} minutes after your last scan.</Text>{__DEV__ ? <Pressable onPress={onReset}><Text style={styles.devExit}>Exit test</Text></Pressable> : null}</View>;
     }
 
+    const alarmCount = runtime.followUpIntervals.length + 1;
     return (
         <View style={styles.screen}>
             <View style={styles.top}>
-                <Text style={styles.eyebrow}>ALARM {runtime.currentCheckpointIndex + 1} OF 3</Text>
-                <Text style={styles.title}>Scan QR {runtime.currentCheckpointIndex + 1}</Text>
+                <Text style={styles.eyebrow}>ALARM {runtime.currentAlarmIndex + 1} OF {alarmCount}</Text>
+                <Text style={styles.title}>Scan your QR code</Text>
                 <Text style={styles.copy}>The alarm stops when the correct printed code is scanned.</Text>
             </View>
             <View style={styles.cameraFrame}>
                 {permission?.granted ? <CameraView barcodeScannerSettings={{ barcodeTypes: ["qr"] }} enableTorch onBarcodeScanned={handleScanned} style={styles.camera}><View style={styles.reticle} />{feedback ? <View style={styles.feedback}><Text style={styles.feedbackText}>{feedback}</Text></View> : null}</CameraView> : <View style={styles.permission}><Text style={styles.permissionTitle}>Camera access needed</Text><Text style={styles.centerCopy}>Allow camera access to scan the code and stop this alarm.</Text></View>}
             </View>
-            <View style={styles.progress}>{[0, 1, 2].map((index) => <View key={index} style={[styles.progressLine, index <= runtime.currentCheckpointIndex && styles.progressActive]} />)}</View>
+            <View style={styles.progress}>{Array.from({ length: alarmCount }, (_, index) => <View key={index} style={[styles.progressLine, index <= runtime.currentAlarmIndex && styles.progressActive]} />)}</View>
             {__DEV__ ? <Pressable onPress={onReset}><Text style={styles.devExit}>Exit test alarm</Text></Pressable> : null}
         </View>
     );

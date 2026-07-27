@@ -84,7 +84,7 @@ export async function scheduleDailyAlarm(args: ScheduleDailyAlarmArgs): Promise<
     const request = buildNativeAlarmScheduleRequest({
       ...args,
       routineName: 'MoverUp Alarm',
-      firstStepTitle: 'Scan QR 1',
+      firstStepTitle: 'Scan your QR code',
     });
     const identifier = await scheduleNativeExactAlarm(request);
     return { identifier, backend };
@@ -92,7 +92,7 @@ export async function scheduleDailyAlarm(args: ScheduleDailyAlarmArgs): Promise<
 
   const identifier = await Notifications.scheduleNotificationAsync({
     content: {
-      ...buildDailyAlarmNotificationContent('MoverUp Alarm', 'Scan QR 1'),
+      ...buildDailyAlarmNotificationContent('MoverUp Alarm', 'Scan your QR code'),
       sound: 'default',
       priority: Notifications.AndroidNotificationPriority.MAX,
       sticky: true,
@@ -119,21 +119,21 @@ export async function cancelScheduledAlarm(identifier: string | null | undefined
 
 export async function scheduleFollowUpAlarm(args: {
   routineId: string;
-  checkpointIndex: number;
+  alarmIndex: number;
   triggerAtMillis: number;
 }): Promise<string> {
   if (isNativeExactAlarmModuleAvailable()) {
-    return scheduleNativeFollowUpAlarm(args.triggerAtMillis, args.routineId, args.checkpointIndex);
+    return scheduleNativeFollowUpAlarm(args.triggerAtMillis, args.routineId, args.alarmIndex);
   }
 
   return Notifications.scheduleNotificationAsync({
     content: {
-      title: `Alarm ${args.checkpointIndex + 1}`,
-      body: `Scan QR ${args.checkpointIndex + 1}`,
+      title: `Alarm ${args.alarmIndex + 1}`,
+      body: 'Scan your QR code',
       sound: 'default',
       priority: Notifications.AndroidNotificationPriority.MAX,
       sticky: true,
-      data: { type: 'follow-up-alarm', checkpointIndex: args.checkpointIndex },
+      data: { type: 'follow-up-alarm', alarmIndex: args.alarmIndex },
     },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(args.triggerAtMillis) },
   });

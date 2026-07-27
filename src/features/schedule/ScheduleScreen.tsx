@@ -3,19 +3,20 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { AlarmConfig } from "../../types/alarm";
 import { getNextOccurrenceFromTimeString, isValidAlarmTime } from "./alarmSchedule";
-import { Colors, PrimaryButton, SecondaryButton, sharedStyles } from "../ui";
+import { Colors, PrimaryButton, sharedStyles } from "../ui";
 
 type Props = {
     config: AlarmConfig;
     onArmAlarm: () => void;
-    onDisarmAlarm: () => void;
+    activeAlarmRinging: boolean;
+    onOpenScanner: () => void;
     onEdit: () => void;
     onReprint: () => void;
-    onStartDemo: () => void;
+    onOpenGuide: () => void;
     scheduleError: string | null;
 };
 
-export function ScheduleScreen({ config, onArmAlarm, onDisarmAlarm, onEdit, onReprint, onStartDemo, scheduleError }: Props) {
+export function ScheduleScreen({ config, onArmAlarm, activeAlarmRinging, onOpenScanner, onEdit, onReprint, onOpenGuide, scheduleError }: Props) {
     const [now, setNow] = useState(() => new Date());
     useEffect(() => {
         const timer = setInterval(() => setNow(new Date()), 30_000);
@@ -39,21 +40,46 @@ export function ScheduleScreen({ config, onArmAlarm, onDisarmAlarm, onEdit, onRe
                 <Text style={styles.clock}>{hour}:{minute}</Text>
                 <Text style={styles.next}>Next alarm: {next}{remaining ? `  ·  ${remaining}` : ""}</Text>
             </View>
-            <View style={styles.timeline}>
-                <View style={styles.timelineItem}><Text style={styles.timelineNumber}>1</Text><Text style={styles.timelineTitle}>Wake alarm</Text><Text style={styles.timelineMeta}>Scan QR 1</Text></View>
-                <View style={styles.timelineRule} />
-                <View style={styles.timelineItem}><Text style={styles.timelineNumber}>2</Text><Text style={styles.timelineTitle}>+{config.checkpoints[1].intervalMinutes} min</Text><Text style={styles.timelineMeta}>Scan QR 2</Text></View>
-                <View style={styles.timelineRule} />
-                <View style={styles.timelineItem}><Text style={styles.timelineNumber}>3</Text><Text style={styles.timelineTitle}>+{config.checkpoints[2].intervalMinutes} min</Text><Text style={styles.timelineMeta}>Scan QR 3</Text></View>
+            <View style={styles.sequence}>
+                <View style={styles.sequenceHeading}>
+                    <Text style={styles.sequenceLabel}>ALARM SEQUENCE</Text>
+                    <Text style={styles.sequenceCount}>{config.followUpIntervals.length + 1} alarms</Text>
+                </View>
+                <View style={styles.alarmRow}>
+                    <Text style={styles.alarmNumber}>1</Text>
+                    <View style={styles.alarmCopy}><Text style={styles.alarmTitle}>Wake alarm</Text><Text style={styles.alarmMeta}>Scan your QR code</Text></View>
+                    <Text style={styles.alarmTiming}>{hour}:{minute}</Text>
+                </View>
+                {config.followUpIntervals.map((interval, index) => (
+                    <View key={`alarm-${index + 2}`} style={styles.alarmRow}>
+                        <Text style={styles.alarmNumber}>{index + 2}</Text>
+                        <View style={styles.alarmCopy}><Text style={styles.alarmTitle}>Follow-up alarm</Text><Text style={styles.alarmMeta}>After the previous scan</Text></View>
+                        <Text style={styles.alarmTiming}>+{interval} min</Text>
+                    </View>
+                ))}
             </View>
-            {scheduleError ? <Text style={styles.error}>{scheduleError}</Text> : null}
-            <PrimaryButton label={config.isAlarmArmed ? "Re-arm alarm" : "Arm alarm"} onPress={onArmAlarm} />
-            {config.isAlarmArmed ? <SecondaryButton label="Disarm alarm" onPress={onDisarmAlarm} /> : null}
+            {scheduleError ? (
+                <View accessibilityLiveRegion="polite" style={styles.errorAlert}>
+                    <View style={styles.errorIcon}>
+                        <Text style={styles.errorIconText}>!</Text>
+                    </View>
+                    <Text style={styles.errorText}>{scheduleError}</Text>
+                </View>
+            ) : null}
+            {activeAlarmRinging ? (
+                <View style={styles.ringingAction}>
+                    <Text style={styles.ringingLabel}>ALARM RINGING</Text>
+                    <Text style={styles.ringingCopy}>Open the scanner and scan your printed QR code to stop the alarm.</Text>
+                    <PrimaryButton label="Open QR scanner" onPress={onOpenScanner} />
+                </View>
+            ) : (
+                <PrimaryButton label={config.isAlarmArmed ? "Re-arm alarm" : "Arm alarm"} onPress={onArmAlarm} />
+            )}
             <View style={styles.lowerActions}>
                 <View style={styles.utilityRow}>
                     <Pressable onPress={onEdit}><Text style={styles.utility}>Edit</Text></Pressable>
-                    <Pressable onPress={onReprint}><Text style={styles.utility}>Reprint QR codes</Text></Pressable>
-                    <Pressable onPress={onStartDemo}><Text style={styles.utility}>Test alarm</Text></Pressable>
+                    <Pressable onPress={onReprint}><Text style={styles.utility}>Reprint QR code</Text></Pressable>
+                    <Pressable onPress={onOpenGuide}><Text style={styles.utility}>How it works</Text></Pressable>
                 </View>
                 <Text style={styles.reliability}>For lock-screen wake, allow notifications, exact alarms, and full-screen alarms when Android asks.</Text>
             </View>
@@ -66,10 +92,21 @@ const styles = StyleSheet.create({
     statusRow: { flexDirection: "row", alignItems: "center", gap: 7 }, statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.inkMuted }, statusDotArmed: { backgroundColor: Colors.success }, status: { color: Colors.inkMuted, fontSize: 11, fontWeight: "800", letterSpacing: 1.3 },
     clockBlock: { paddingVertical: 18, borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.surfaceAlt },
     clock: { color: Colors.ink, fontSize: 88, fontWeight: "200", letterSpacing: -5 }, next: { color: Colors.inkMuted, fontSize: 14 },
-    timeline: { flexDirection: "row", alignItems: "center" }, timelineItem: { alignItems: "center", gap: 4 }, timelineRule: { flex: 1, height: 1, backgroundColor: Colors.surfaceAlt, marginHorizontal: 7 },
-    timelineNumber: { width: 32, height: 32, borderRadius: 16, textAlign: "center", textAlignVertical: "center", backgroundColor: Colors.accentLight, color: Colors.accent, fontWeight: "800" },
-    timelineTitle: { color: Colors.ink, fontSize: 13, fontWeight: "800" }, timelineMeta: { color: Colors.inkMuted, fontSize: 11 },
-    error: { color: Colors.danger, fontSize: 13, fontWeight: "700", lineHeight: 19 },
+    sequence: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.surfaceAlt },
+    sequenceHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 12 },
+    sequenceLabel: { color: Colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.6 },
+    sequenceCount: { color: Colors.inkMuted, fontSize: 12 },
+    alarmRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderTopColor: Colors.surfaceAlt },
+    alarmNumber: { width: 28, height: 28, borderRadius: 14, textAlign: "center", textAlignVertical: "center", backgroundColor: Colors.accentLight, color: Colors.accent, fontWeight: "800" },
+    alarmCopy: { flex: 1, gap: 2 }, alarmTitle: { color: Colors.ink, fontSize: 13, fontWeight: "800" }, alarmMeta: { color: Colors.inkMuted, fontSize: 11 },
+    alarmTiming: { color: Colors.ink, fontSize: 14, fontWeight: "700" },
+    errorAlert: { minHeight: 62, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: "#B83A4D", borderRadius: 4 },
+    errorIcon: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: Colors.white },
+    errorIconText: { color: "#B83A4D", fontSize: 17, fontWeight: "900", lineHeight: 21 },
+    errorText: { flex: 1, color: Colors.white, fontSize: 13, fontWeight: "800", lineHeight: 19 },
+    ringingAction: { gap: 12, padding: 16, backgroundColor: Colors.accentLight, borderLeftWidth: 3, borderLeftColor: Colors.accent },
+    ringingLabel: { color: Colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
+    ringingCopy: { color: Colors.ink, fontSize: 13, lineHeight: 19 },
     lowerActions: { marginTop: "auto", gap: 22, paddingTop: 64 },
     utilityRow: { flexDirection: "row", justifyContent: "space-between" }, utility: { color: Colors.accent, fontSize: 13, fontWeight: "700" },
     reliability: { color: Colors.inkMuted, fontSize: 12, lineHeight: 18, textAlign: "center" },

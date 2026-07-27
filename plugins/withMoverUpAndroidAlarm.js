@@ -302,7 +302,7 @@ class MoverUpAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
   fun scheduleFollowUpAlarm(
     triggerAtMillis: Double,
     routineId: String,
-    checkpointIndex: Int,
+    alarmIndex: Int,
     promise: Promise,
   ) {
     try {
@@ -310,7 +310,7 @@ class MoverUpAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
         reactApplicationContext,
         triggerAtMillis.toLong(),
         routineId,
-        checkpointIndex,
+        alarmIndex,
       )
       promise.resolve(scheduledId)
     } catch (error: Throwable) {
@@ -343,7 +343,7 @@ class MoverUpAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
         putString("routineName", payload.routineName)
         putString("firstStepTitle", payload.firstStepTitle)
         putDouble("triggeredAtMillis", payload.triggeredAtMillis.toDouble())
-        putInt("checkpointIndex", payload.checkpointIndex)
+        putInt("alarmIndex", payload.checkpointIndex)
       }
       promise.resolve(map)
     } catch (error: Throwable) {
@@ -463,7 +463,7 @@ object MoverUpAlarmScheduler {
     routineId: String,
     checkpointIndex: Int,
   ): String {
-    require(checkpointIndex in 1..2) { "Follow-up checkpoint must be 1 or 2" }
+    require(checkpointIndex in 1..9) { "Follow-up alarm index must be from 1 to 9" }
     val alarmId = "follow-up-${'$'}routineId-${'$'}checkpointIndex"
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     persistFollowUpAlarm(context, triggerAtMillis, routineId, checkpointIndex)
@@ -486,7 +486,7 @@ object MoverUpAlarmScheduler {
     if (intent.action == FOLLOW_UP_ALARM_ACTION) {
       val routineId = intent.getStringExtra(EXTRA_ROUTINE_ID) ?: return null
       val checkpointIndex = intent.getIntExtra(EXTRA_CHECKPOINT_INDEX, -1)
-      if (checkpointIndex !in 1..2) return null
+      if (checkpointIndex !in 1..9) return null
       persistTriggeredFollowUp(context, routineId, checkpointIndex, System.currentTimeMillis())
       clearFollowUpAlarm(context)
       return buildServiceIntent(context, routineId, checkpointIndex)
@@ -519,7 +519,7 @@ object MoverUpAlarmScheduler {
       .putString("trigger_alarm_id", "follow-up-${'$'}routineId-${'$'}checkpointIndex")
       .putString("trigger_routine_id", routineId)
       .putString("trigger_routine_name", "MoverUp Alarm")
-      .putString("trigger_first_step_title", "Scan QR ${'$'}{checkpointIndex + 1}")
+      .putString("trigger_first_step_title", "Scan your QR code")
       .putLong("trigger_triggered_at_millis", triggeredAtMillis)
       .putInt("trigger_checkpoint_index", checkpointIndex)
       .apply()
@@ -533,15 +533,6 @@ object MoverUpAlarmScheduler {
     val firstStepTitle = prefs.getString("trigger_first_step_title", null) ?: return null
     val triggeredAtMillis = prefs.getLong("trigger_triggered_at_millis", 0L)
     val checkpointIndex = prefs.getInt("trigger_checkpoint_index", 0)
-
-    prefs.edit()
-      .remove("trigger_alarm_id")
-      .remove("trigger_routine_id")
-      .remove("trigger_routine_name")
-      .remove("trigger_first_step_title")
-      .remove("trigger_triggered_at_millis")
-      .remove("trigger_checkpoint_index")
-      .apply()
 
     return TriggeredAlarmPayload(
       alarmId = alarmId,
@@ -557,6 +548,18 @@ object MoverUpAlarmScheduler {
     context.stopService(Intent(context, MoverUpAlarmForegroundService::class.java))
     val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     notificationManager.cancel(ALARM_NOTIFICATION_ID)
+    clearTriggeredAlarm(context)
+  }
+
+  private fun clearTriggeredAlarm(context: Context) {
+    context.getSharedPreferences(MOVERUP_ALARM_PREFS, Context.MODE_PRIVATE).edit()
+      .remove("trigger_alarm_id")
+      .remove("trigger_routine_id")
+      .remove("trigger_routine_name")
+      .remove("trigger_first_step_title")
+      .remove("trigger_triggered_at_millis")
+      .remove("trigger_checkpoint_index")
+      .apply()
   }
 
   fun createLaunchIntent(context: Context): Intent? {
@@ -581,7 +584,7 @@ object MoverUpAlarmScheduler {
       putExtra(EXTRA_ALARM_ID, "follow-up-${'$'}routineId-${'$'}checkpointIndex")
       putExtra(EXTRA_ROUTINE_ID, routineId)
       putExtra(EXTRA_ROUTINE_NAME, "MoverUp Alarm")
-      putExtra(EXTRA_FIRST_STEP_TITLE, "Scan QR ${'$'}{checkpointIndex + 1}")
+      putExtra(EXTRA_FIRST_STEP_TITLE, "Scan your QR code")
     }
   }
 
@@ -650,7 +653,7 @@ object MoverUpAlarmScheduler {
     val triggerAtMillis = prefs.getLong("follow_up_trigger_at", 0L)
     val routineId = prefs.getString("follow_up_routine_id", null) ?: return null
     val checkpointIndex = prefs.getInt("follow_up_checkpoint_index", -1)
-    if (triggerAtMillis <= 0L || checkpointIndex !in 1..2) return null
+    if (triggerAtMillis <= 0L || checkpointIndex !in 1..9) return null
     return Triple(triggerAtMillis, routineId, checkpointIndex)
   }
 
