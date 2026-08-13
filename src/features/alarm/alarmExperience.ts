@@ -1,12 +1,13 @@
 import { getNextOccurrenceFromTimeString } from '../schedule/alarmSchedule';
+import type { RepeatDay } from '../../types/alarm';
 
 export const ALARM_CHANNEL_ID = 'moverup-alarm-channel';
 
-export function buildOneShotAlarmTrigger(alarmTime: string, now: Date = new Date()) {
+export function buildOneShotAlarmTrigger(alarmTime: string, repeatDays?: RepeatDay[], now: Date = new Date()) {
   return {
     type: 'date' as const,
     channelId: ALARM_CHANNEL_ID,
-    date: getNextOccurrenceFromTimeString(alarmTime, now),
+    date: getNextOccurrenceFromTimeString(alarmTime, now, repeatDays),
   };
 }
 export function buildAlarmChannelSpec() {

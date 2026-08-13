@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { AlarmConfig } from "../../types/alarm";
-import { getNextOccurrenceFromTimeString, isValidAlarmTime } from "./alarmSchedule";
+import { formatRepeatDays, getNextOccurrenceFromTimeString, isValidAlarmTime } from "./alarmSchedule";
 import { Colors, PrimaryButton, sharedStyles } from "../ui";
 
 type Props = {
@@ -24,8 +24,8 @@ export function ScheduleScreen({ config, onArmAlarm, activeAlarmRinging, onOpenS
     }, []);
     const hasValidTime = isValidAlarmTime(config.alarmTime);
     const nextOccurrence = useMemo(() => isValidAlarmTime(config.alarmTime)
-        ? getNextOccurrenceFromTimeString(config.alarmTime, now)
-        : null, [config.alarmTime, now]);
+        ? getNextOccurrenceFromTimeString(config.alarmTime, now, config.repeatDays)
+        : null, [config.alarmTime, config.repeatDays, now]);
     const next = nextOccurrence?.toLocaleString(undefined, { weekday: "long", hour: "2-digit", minute: "2-digit" }) ?? "Invalid time";
     const remaining = nextOccurrence ? formatTimeRemaining(nextOccurrence.getTime() - now.getTime()) : null;
     const [hour = "--", minute = "--"] = hasValidTime ? config.alarmTime.split(":") : [];
@@ -39,6 +39,7 @@ export function ScheduleScreen({ config, onArmAlarm, activeAlarmRinging, onOpenS
             <View style={styles.clockBlock}>
                 <Text style={styles.clock}>{hour}:{minute}</Text>
                 <Text style={styles.next}>Next alarm: {next}{remaining ? `  ·  ${remaining}` : ""}</Text>
+                <Text style={styles.repeat}>{formatRepeatDays(config.repeatDays)}</Text>
             </View>
             <View style={styles.sequence}>
                 <View style={styles.sequenceHeading}>
@@ -92,6 +93,7 @@ const styles = StyleSheet.create({
     statusRow: { flexDirection: "row", alignItems: "center", gap: 7 }, statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.inkMuted }, statusDotArmed: { backgroundColor: Colors.success }, status: { color: Colors.inkMuted, fontSize: 11, fontWeight: "800", letterSpacing: 1.3 },
     clockBlock: { paddingVertical: 18, borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.surfaceAlt },
     clock: { color: Colors.ink, fontSize: 88, fontWeight: "200", letterSpacing: -5 }, next: { color: Colors.inkMuted, fontSize: 14 },
+    repeat: { color: Colors.accent, fontSize: 12, fontWeight: "800", marginTop: 8 },
     sequence: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.surfaceAlt },
     sequenceHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 12 },
     sequenceLabel: { color: Colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.6 },

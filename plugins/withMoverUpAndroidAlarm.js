@@ -270,6 +270,7 @@ class MoverUpAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
     routineName: String,
     firstStepTitle: String,
     alarmTime: String,
+    repeatDaysCsv: String,
     promise: Promise,
   ) {
     try {
@@ -279,6 +280,7 @@ class MoverUpAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
         routineName = routineName,
         firstStepTitle = firstStepTitle,
         alarmTime = alarmTime,
+        repeatDaysCsv = repeatDaysCsv,
         triggerAtMillis = triggerAtMillis.toLong(),
       )
       val scheduledId = MoverUpAlarmScheduler.scheduleExactAlarm(reactApplicationContext, alarmRecord)
@@ -379,6 +381,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import java.util.Calendar
 
 private const val MOVERUP_ALARM_PREFS = "moverup_alarm_native"
 private const val EXTRA_ALARM_ID = "moverup_alarm_id"
@@ -386,12 +389,12 @@ private const val EXTRA_ROUTINE_ID = "moverup_routine_id"
 private const val EXTRA_ROUTINE_NAME = "moverup_routine_name"
 private const val EXTRA_FIRST_STEP_TITLE = "moverup_first_step_title"
 private const val EXTRA_ALARM_TIME = "moverup_alarm_time"
+private const val EXTRA_REPEAT_DAYS = "moverup_repeat_days"
 private const val EXTRA_TRIGGER_AT_MILLIS = "moverup_trigger_at_millis"
 private const val EXTRA_TRIGGERED_AT_MILLIS = "moverup_triggered_at_millis"
 private const val EXTRA_CHECKPOINT_INDEX = "moverup_checkpoint_index"
 private const val EXACT_ALARM_ACTION = "${packageName}.EXACT_ALARM"
 private const val FOLLOW_UP_ALARM_ACTION = "${packageName}.FOLLOW_UP_ALARM"
-private const val DAY_IN_MILLIS = 24L * 60L * 60L * 1000L
 private const val ALARM_NOTIFICATION_ID = 7301
 
 data class ScheduledAlarmRecord(
@@ -400,6 +403,7 @@ data class ScheduledAlarmRecord(
   val routineName: String,
   val firstStepTitle: String,
   val alarmTime: String,
+  val repeatDaysCsv: String,
   val triggerAtMillis: Long,
 )
 
@@ -423,7 +427,7 @@ object MoverUpAlarmScheduler {
   }
 
   fun scheduleExactAlarm(context: Context, record: ScheduledAlarmRecord): String {
-    val nextRecord = record.copy(triggerAtMillis = shiftToFuture(record.triggerAtMillis))
+    val nextRecord = record.copy(triggerAtMillis = shiftToFuture(record))
     persistScheduledAlarm(context, nextRecord)
     schedulePendingIntent(context, nextRecord)
     return nextRecord.alarmId
@@ -431,7 +435,12 @@ object MoverUpAlarmScheduler {
 
   fun scheduleNextOccurrence(context: Context): String? {
     val current = getScheduledAlarm(context) ?: return null
-    return scheduleExactAlarm(context, current.copy(triggerAtMillis = current.triggerAtMillis + DAY_IN_MILLIS))
+    val nextTriggerAtMillis = calculateNextOccurrence(
+      current.alarmTime,
+      current.repeatDaysCsv,
+      System.currentTimeMillis(),
+    )
+    return scheduleExactAlarm(context, current.copy(triggerAtMillis = nextTriggerAtMillis))
   }
 
   fun reschedulePersistedAlarm(context: Context) {
@@ -672,6 +681,7 @@ object MoverUpAlarmScheduler {
       .putString(EXTRA_ROUTINE_NAME, record.routineName)
       .putString(EXTRA_FIRST_STEP_TITLE, record.firstStepTitle)
       .putString(EXTRA_ALARM_TIME, record.alarmTime)
+      .putString(EXTRA_REPEAT_DAYS, record.repeatDaysCsv)
       .putLong(EXTRA_TRIGGER_AT_MILLIS, record.triggerAtMillis)
       .apply()
   }
@@ -683,6 +693,7 @@ object MoverUpAlarmScheduler {
       .remove(EXTRA_ROUTINE_NAME)
       .remove(EXTRA_FIRST_STEP_TITLE)
       .remove(EXTRA_ALARM_TIME)
+      .remove(EXTRA_REPEAT_DAYS)
       .remove(EXTRA_TRIGGER_AT_MILLIS)
       .apply()
   }
@@ -694,6 +705,7 @@ object MoverUpAlarmScheduler {
     val routineName = prefs.getString(EXTRA_ROUTINE_NAME, null) ?: return null
     val firstStepTitle = prefs.getString(EXTRA_FIRST_STEP_TITLE, null) ?: return null
     val alarmTime = prefs.getString(EXTRA_ALARM_TIME, null) ?: return null
+    val repeatDaysCsv = prefs.getString(EXTRA_REPEAT_DAYS, null) ?: "0,1,2,3,4,5,6"
     val triggerAtMillis = prefs.getLong(EXTRA_TRIGGER_AT_MILLIS, 0L)
 
     return ScheduledAlarmRecord(
@@ -702,17 +714,42 @@ object MoverUpAlarmScheduler {
       routineName = routineName,
       firstStepTitle = firstStepTitle,
       alarmTime = alarmTime,
+      repeatDaysCsv = repeatDaysCsv,
       triggerAtMillis = triggerAtMillis,
     )
   }
 
-  private fun shiftToFuture(triggerAtMillis: Long): Long {
-    var nextTriggerAtMillis = triggerAtMillis
-    val now = System.currentTimeMillis()
-    while (nextTriggerAtMillis <= now) {
-      nextTriggerAtMillis += DAY_IN_MILLIS
+  private fun shiftToFuture(record: ScheduledAlarmRecord): Long {
+    if (record.triggerAtMillis > System.currentTimeMillis()) {
+      return record.triggerAtMillis
     }
-    return nextTriggerAtMillis
+    return calculateNextOccurrence(record.alarmTime, record.repeatDaysCsv, System.currentTimeMillis())
+  }
+
+  private fun calculateNextOccurrence(alarmTime: String, repeatDaysCsv: String, afterMillis: Long): Long {
+    val repeatDays = repeatDaysCsv
+      .split(",")
+      .mapNotNull { it.trim().toIntOrNull() }
+      .filter { it in 0..6 }
+      .toSet()
+      .ifEmpty { (0..6).toSet() }
+    val timeParts = alarmTime.split(":")
+    val hour = timeParts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 7
+    val minute = timeParts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    val next = Calendar.getInstance().apply {
+      timeInMillis = afterMillis
+      set(Calendar.HOUR_OF_DAY, hour)
+      set(Calendar.MINUTE, minute)
+      set(Calendar.SECOND, 0)
+      set(Calendar.MILLISECOND, 0)
+      if (timeInMillis <= afterMillis) {
+        add(Calendar.DAY_OF_YEAR, 1)
+      }
+    }
+    while ((next.get(Calendar.DAY_OF_WEEK) - 1) !in repeatDays) {
+      next.add(Calendar.DAY_OF_YEAR, 1)
+    }
+    return next.timeInMillis
   }
 }
 `;

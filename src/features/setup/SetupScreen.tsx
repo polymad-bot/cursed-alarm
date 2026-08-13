@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { MAX_ALARM_COUNT } from "../../data/alarmDefaults";
-import type { AlarmConfig } from "../../types/alarm";
-import { isValidAlarmTime } from "../schedule/alarmSchedule";
+import type { AlarmConfig, RepeatDay } from "../../types/alarm";
+import { formatRepeatDays, isValidAlarmTime } from "../schedule/alarmSchedule";
 import { Colors, PrimaryButton, sharedStyles } from "../ui";
-import { addFollowUpAlarm, removeFollowUpAlarm, updateFollowUpInterval } from "./alarmConfig";
+import { addFollowUpAlarm, removeFollowUpAlarm, toggleRepeatDay, updateFollowUpInterval } from "./alarmConfig";
 
 type SetupScreenProps = {
     config: AlarmConfig;
@@ -13,6 +13,16 @@ type SetupScreenProps = {
     onContinue: () => void;
     errorMessage: string | null;
 };
+
+const REPEAT_DAY_OPTIONS: { value: RepeatDay; shortLabel: string; fullLabel: string }[] = [
+    { value: 1, shortLabel: "Mo", fullLabel: "Monday" },
+    { value: 2, shortLabel: "Tu", fullLabel: "Tuesday" },
+    { value: 3, shortLabel: "We", fullLabel: "Wednesday" },
+    { value: 4, shortLabel: "Th", fullLabel: "Thursday" },
+    { value: 5, shortLabel: "Fr", fullLabel: "Friday" },
+    { value: 6, shortLabel: "Sa", fullLabel: "Saturday" },
+    { value: 0, shortLabel: "Su", fullLabel: "Sunday" },
+];
 
 function IntervalControl({ value, onChange }: { value: number; onChange: (value: number) => void }) {
     return (
@@ -109,6 +119,36 @@ export function SetupScreen({ config, onChange, onContinue, errorMessage }: Setu
                 <Text style={styles.hint}>24-hour format, for example 06:45 or 21:30.</Text>
             </View>
 
+            <View style={styles.repeatSection}>
+                <View style={styles.repeatHeading}>
+                    <View style={styles.repeatDot} />
+                    <Text style={styles.repeatTitle}>Repeat</Text>
+                    <Text style={styles.repeatSummary}>{formatRepeatDays(config.repeatDays)}</Text>
+                </View>
+                <View style={styles.dayRow}>
+                    {REPEAT_DAY_OPTIONS.map((option) => {
+                        const selected = config.repeatDays.includes(option.value);
+                        return (
+                            <Pressable
+                                accessibilityLabel={option.fullLabel}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected }}
+                                key={option.value}
+                                onPress={() => onChange(toggleRepeatDay(config, option.value))}
+                                style={({ pressed }) => [
+                                    styles.dayButton,
+                                    selected && styles.dayButtonSelected,
+                                    pressed && styles.dayButtonPressed,
+                                ]}
+                            >
+                                <Text style={[styles.dayLabel, selected && styles.dayLabelSelected]}>{option.shortLabel}</Text>
+                            </Pressable>
+                        );
+                    })}
+                </View>
+                <Text style={styles.repeatHint}>Choose at least one day.</Text>
+            </View>
+
             <View style={styles.rule} />
             <View style={styles.sequenceHeader}>
                 <View>
@@ -164,6 +204,18 @@ const styles = StyleSheet.create({
     timeColon: { color: Colors.ink, fontSize: 58, fontWeight: "200", lineHeight: 72, marginHorizontal: 2 },
     inputInvalid: { borderBottomColor: Colors.danger },
     hint: { color: Colors.inkMuted, fontSize: 13 },
+    repeatSection: { gap: 13, paddingVertical: 2 },
+    repeatHeading: { flexDirection: "row", alignItems: "center", gap: 9 },
+    repeatDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.accent },
+    repeatTitle: { color: Colors.ink, fontSize: 15, fontWeight: "800" },
+    repeatSummary: { marginLeft: "auto", color: Colors.inkMuted, fontSize: 12, fontWeight: "600" },
+    dayRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    dayButton: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#EEF1F5" },
+    dayButtonSelected: { backgroundColor: Colors.accent },
+    dayButtonPressed: { opacity: 0.72 },
+    dayLabel: { color: Colors.inkMuted, fontSize: 11, fontWeight: "800" },
+    dayLabelSelected: { color: Colors.white },
+    repeatHint: { color: Colors.inkMuted, fontSize: 11 },
     rule: { height: 1, backgroundColor: Colors.surfaceAlt },
     sequenceHeader: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 16 },
     sequenceCount: { color: Colors.inkMuted, fontSize: 13, marginTop: 5 },

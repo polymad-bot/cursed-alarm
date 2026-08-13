@@ -20,11 +20,16 @@ const GUIDE_ITEMS = [
     },
     {
         number: "04",
+        title: "Repeat days",
+        copy: "The wake alarm runs only on the days selected in Edit. Follow-up alarms still finish the sequence started on that day.",
+    },
+    {
+        number: "05",
         title: "Keep it reliable",
         copy: "Allow notifications, alarms and reminders, full-screen alarms, and camera access. Some phones may also require battery optimization to be disabled.",
     },
     {
-        number: "05",
+        number: "06",
         title: "Changing future alarms",
         copy: "Use Edit to change or turn off the saved schedule, then arm it again when you are ready. A ringing alarm still requires a QR scan.",
     },

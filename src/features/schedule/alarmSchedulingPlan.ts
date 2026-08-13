@@ -1,4 +1,5 @@
 import { getNextOccurrenceFromTimeString } from './alarmSchedule';
+import type { RepeatDay } from '../../types/alarm';
 
 export type AlarmSchedulingBackend = 'native-exact-alarm' | 'expo-notifications';
 
@@ -14,6 +15,7 @@ export type NativeAlarmScheduleRequest = {
   routineName: string;
   firstStepTitle: string;
   alarmTime: string;
+  repeatDays: RepeatDay[];
   triggerAtMillis: number;
 };
 
@@ -36,6 +38,6 @@ export function buildNativeAlarmScheduleRequest(
   return {
     identifier: args.routineId,
     ...args,
-    triggerAtMillis: getNextOccurrenceFromTimeString(args.alarmTime, now).getTime(),
+    triggerAtMillis: getNextOccurrenceFromTimeString(args.alarmTime, now, args.repeatDays).getTime(),
   };
 }

@@ -4,7 +4,7 @@ MoverUp is an Android-first QR alarm clock. Each alarm continues ringing until t
 
 ## Current flow
 
-1. Choose a wake time and configure 1–10 alarms.
+1. Choose a wake time, select repeat days, and configure 1–10 alarms.
 2. Set each follow-up interval from 1–30 minutes.
 3. Print four identical copies of the reusable QR code.
 4. Scan one copy once to verify it.

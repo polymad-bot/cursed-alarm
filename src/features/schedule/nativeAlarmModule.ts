@@ -24,6 +24,7 @@ type MoverUpAlarmNativeModule = {
     routineName: string,
     firstStepTitle: string,
     alarmTime: string,
+    repeatDaysCsv: string,
   ) => Promise<string>;
   cancelExactAlarm: (identifier: string) => Promise<void>;
   scheduleFollowUpAlarm: (triggerAtMillis: number, routineId: string, alarmIndex: number) => Promise<string>;
@@ -87,6 +88,7 @@ export async function scheduleNativeExactAlarm(request: NativeAlarmScheduleReque
     request.routineName,
     request.firstStepTitle,
     request.alarmTime,
+    request.repeatDays.join(','),
   );
 }
 

@@ -1,19 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_CONFIG, MAX_ALARM_COUNT } from "../data/alarmDefaults";
+import { ALL_REPEAT_DAYS, DEFAULT_CONFIG, MAX_ALARM_COUNT } from "../data/alarmDefaults";
+import type { RepeatDay } from "../types/alarm";
 import { validateActivationScan } from "../features/activation/validateActivationScan";
 import { advanceAlarm, createAlarmRuntimeState, validateAlarmScan } from "../features/alarm/alarmRuntime";
 import { buildAlarmChannelSpec, buildOneShotAlarmTrigger } from "../features/alarm/alarmExperience";
 import { buildAlarmWakePlan } from "../features/device/alarmWakePlan";
 import { buildQrSheetHtml } from "../features/print/buildQrSheetHtml";
 import { isSharedQrPayload, SHARED_QR_PAYLOAD } from "../features/qr/sharedQrPayload";
-import { getNextOccurrenceFromTimeString, isValidAlarmTime } from "../features/schedule/alarmSchedule";
+import { formatRepeatDays, getNextOccurrenceFromTimeString, isValidAlarmTime } from "../features/schedule/alarmSchedule";
 import { buildNativeAlarmScheduleRequest, chooseAlarmSchedulingBackend } from "../features/schedule/alarmSchedulingPlan";
 import {
     addFollowUpAlarm,
     migrateAlarmConfig,
     removeFollowUpAlarm,
     sanitizeIntervalMinutes,
+    sanitizeRepeatDays,
+    toggleRepeatDay,
     updateFollowUpInterval,
 } from "../features/setup/alarmConfig";
 
@@ -42,6 +45,7 @@ describe("dynamic alarm configuration", () => {
         expect(migrated.followUpIntervals).toEqual([3, 12]);
         expect(migrated.isAlarmArmed).toBe(true);
         expect(migrated.scheduledNotificationId).toBe("native-id");
+        expect(migrated.repeatDays).toEqual(ALL_REPEAT_DAYS);
     });
 
     it("migrates older delays and defaults malformed configuration", () => {
@@ -76,6 +80,14 @@ describe("dynamic alarm configuration", () => {
         let config = { ...DEFAULT_CONFIG, followUpIntervals: [] as number[] };
         for (let index = 0; index < 20; index += 1) config = addFollowUpAlarm(config);
         expect(config.followUpIntervals).toHaveLength(MAX_ALARM_COUNT - 1);
+    });
+
+    it("sanitizes repeat days and prevents removing the final day", () => {
+        expect(sanitizeRepeatDays([5, 1, 5, 9, -1])).toEqual([1, 5]);
+        expect(sanitizeRepeatDays([])).toEqual(ALL_REPEAT_DAYS);
+        const mondayOnly = { ...DEFAULT_CONFIG, repeatDays: [1] as RepeatDay[] };
+        expect(toggleRepeatDay(mondayOnly, 1)).toBe(mondayOnly);
+        expect(toggleRepeatDay(mondayOnly, 3).repeatDays).toEqual([1, 3]);
     });
 });
 
@@ -146,18 +158,24 @@ describe("scheduling and device plans", () => {
         const next = getNextOccurrenceFromTimeString("07:30", new Date(2026, 4, 7, 7, 45));
         expect(next.getDate()).toBe(8);
         expect(next.getHours()).toBe(7);
+        const nextMonday = getNextOccurrenceFromTimeString("07:30", new Date(2026, 4, 7, 7, 45), [1]);
+        expect(nextMonday.getDate()).toBe(11);
+        expect(formatRepeatDays([1, 2, 3, 4, 5])).toBe("Weekdays");
+        expect(formatRepeatDays([0, 6])).toBe("Weekends");
     });
 
     it("builds the fallback one-shot trigger and native request", () => {
-        expect(buildOneShotAlarmTrigger("07:30", new Date(2026, 4, 7, 7, 45)).type).toBe("date");
+        expect(buildOneShotAlarmTrigger("07:30", [1], new Date(2026, 4, 7, 7, 45)).date.getDate()).toBe(11);
         const request = buildNativeAlarmScheduleRequest({
             routineId: "r1",
             routineName: "MoverUp Alarm",
             firstStepTitle: "Scan your QR code",
             alarmTime: "07:30",
+            repeatDays: [1],
         }, new Date(2026, 4, 7, 7, 45));
         expect(request.identifier).toBe("r1");
-        expect(new Date(request.triggerAtMillis).getDate()).toBe(8);
+        expect(new Date(request.triggerAtMillis).getDate()).toBe(11);
+        expect(request.repeatDays).toEqual([1]);
     });
 
     it("prefers native exact alarms and keeps wake behavior", () => {

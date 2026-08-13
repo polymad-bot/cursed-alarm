@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import type { RepeatDay } from '../../types/alarm';
 
 import { ALARM_CHANNEL_ID, buildAlarmChannelSpec, buildOneShotAlarmTrigger } from '../alarm/alarmExperience';
 import { buildDailyAlarmNotificationContent } from './alarmSchedule';
@@ -23,6 +24,7 @@ import {
 export type ScheduleDailyAlarmArgs = {
   routineId: string;
   alarmTime: string;
+  repeatDays: RepeatDay[];
 };
 
 export type ScheduledAlarmResult = {
@@ -100,7 +102,7 @@ export async function scheduleDailyAlarm(args: ScheduleDailyAlarmArgs): Promise<
         type: 'daily-alarm',
       },
     },
-    trigger: buildOneShotAlarmTrigger(args.alarmTime),
+    trigger: buildOneShotAlarmTrigger(args.alarmTime, args.repeatDays),
   });
 
   return { identifier, backend };

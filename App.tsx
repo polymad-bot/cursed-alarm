@@ -100,7 +100,7 @@ export default function App() {
             const isDailyAlarm = data.type === "daily-alarm";
             if (isDailyAlarm && current.isAlarmArmed && await getAlarmSchedulingBackend() === "expo-notifications") {
                 try {
-                    const scheduled = await scheduleDailyAlarm({ routineId: current.routineId, alarmTime: current.alarmTime });
+                    const scheduled = await scheduleDailyAlarm({ routineId: current.routineId, alarmTime: current.alarmTime, repeatDays: current.repeatDays });
                     setConfig((previous) => ({ ...previous, scheduledNotificationId: scheduled.identifier }));
                 } catch {
                     setConfig((previous) => ({ ...previous, isAlarmArmed: false, scheduledNotificationId: null }));
@@ -156,7 +156,7 @@ export default function App() {
         try {
             setScheduleError(null);
             if (!isValidAlarmTime(config.alarmTime)) throw new Error("Enter a valid wake time before arming.");
-            getNextOccurrenceFromTimeString(config.alarmTime);
+            getNextOccurrenceFromTimeString(config.alarmTime, new Date(), config.repeatDays);
             if (!await requestAlarmNotificationPermissions()) {
                 if (Platform.OS === "android") await openAlarmPermissionSettings("notifications");
                 throw new Error("Allow notifications, then return and tap Arm alarm again.");
@@ -172,7 +172,7 @@ export default function App() {
             }
             await ensureAlarmNotificationChannel();
             await cancelScheduledAlarm(config.scheduledNotificationId);
-            const scheduled = await scheduleDailyAlarm({ routineId: config.routineId, alarmTime: config.alarmTime });
+            const scheduled = await scheduleDailyAlarm({ routineId: config.routineId, alarmTime: config.alarmTime, repeatDays: config.repeatDays });
             setConfig((current) => ({ ...current, isAlarmArmed: true, scheduledNotificationId: scheduled.identifier }));
         } catch (error) { setScheduleError(error instanceof Error ? error.message : "Could not arm the alarm."); }
     };

@@ -1,10 +1,11 @@
 import {
+    ALL_REPEAT_DAYS,
     DEFAULT_CONFIG,
     DEFAULT_FOLLOW_UP_INTERVAL_MINUTES,
     DEFAULT_FOLLOW_UP_INTERVALS,
     MAX_ALARM_COUNT,
 } from "../../data/alarmDefaults";
-import type { AlarmConfig } from "../../types/alarm";
+import type { AlarmConfig, RepeatDay } from "../../types/alarm";
 import { isValidAlarmTime } from "../schedule/alarmSchedule";
 
 export function sanitizeIntervalMinutes(value: unknown, fallback: number): number {
@@ -37,10 +38,12 @@ export function migrateAlarmConfig(value: unknown): AlarmConfig {
         ? raw.alarmTime
         : DEFAULT_CONFIG.alarmTime;
     const activationValidated = raw.activationValidated === true;
+    const repeatDays = sanitizeRepeatDays(raw.repeatDays);
 
     return {
         routineId: typeof raw.routineId === "string" ? raw.routineId : DEFAULT_CONFIG.routineId,
         alarmTime,
+        repeatDays,
         activationValidated,
         isAlarmArmed: activationValidated && raw.isAlarmArmed === true,
         scheduledNotificationId:
@@ -48,6 +51,30 @@ export function migrateAlarmConfig(value: unknown): AlarmConfig {
                 ? raw.scheduledNotificationId
                 : null,
         followUpIntervals,
+    };
+}
+
+export function sanitizeRepeatDays(value: unknown): RepeatDay[] {
+    if (!Array.isArray(value)) return [...ALL_REPEAT_DAYS];
+    const repeatDays = Array.from(new Set(
+        value.filter((day): day is RepeatDay =>
+            Number.isInteger(day) && Number(day) >= 0 && Number(day) <= 6,
+        ),
+    )).sort((a, b) => a - b);
+    return repeatDays.length > 0 ? repeatDays : [...ALL_REPEAT_DAYS];
+}
+
+export function toggleRepeatDay(config: AlarmConfig, day: RepeatDay): AlarmConfig {
+    const isSelected = config.repeatDays.includes(day);
+    if (isSelected && config.repeatDays.length === 1) return config;
+    const repeatDays = isSelected
+        ? config.repeatDays.filter((selectedDay) => selectedDay !== day)
+        : [...config.repeatDays, day].sort((a, b) => a - b);
+    return {
+        ...config,
+        repeatDays,
+        isAlarmArmed: false,
+        scheduledNotificationId: null,
     };
 }
 
