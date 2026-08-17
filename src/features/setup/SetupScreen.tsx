@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MAX_ALARM_COUNT } from "../../data/alarmDefaults";
 import type { AlarmConfig, RepeatDay } from "../../types/alarm";
 import { formatRepeatDays, isValidAlarmTime } from "../schedule/alarmSchedule";
-import { Colors, PrimaryButton, sharedStyles } from "../ui";
+import { Colors, PrimaryButton, Radii, sharedStyles } from "../ui";
 import { addFollowUpAlarm, removeFollowUpAlarm, toggleRepeatDay, updateFollowUpInterval } from "./alarmConfig";
 
 type SetupScreenProps = {
@@ -28,7 +28,7 @@ function IntervalControl({ value, onChange }: { value: number; onChange: (value:
     return (
         <View style={styles.intervalControl}>
             <Pressable accessibilityLabel="Decrease interval" onPress={() => onChange(Math.max(1, value - 1))} style={styles.intervalButton}>
-                <Text style={styles.intervalButtonText}>−</Text>
+                <Text style={styles.intervalButtonText}>-</Text>
             </Pressable>
             <View style={styles.intervalValue}>
                 <Text style={styles.intervalNumber}>{value}</Text>
@@ -82,9 +82,8 @@ export function SetupScreen({ config, onChange, onContinue, errorMessage }: Setu
     return (
         <View style={styles.screen}>
             <View style={styles.header}>
-                <Text style={sharedStyles.eyebrow}>MoverUp / Setup</Text>
-                <Text style={sharedStyles.title}>Set your alarm sequence.</Text>
-                <Text style={sharedStyles.subtitle}>Choose up to ten alarms. The same reusable QR code stops every one.</Text>
+                <Text style={sharedStyles.eyebrow}>Cursed Alarm / Setup</Text>
+                <Text style={sharedStyles.title}>Choose up to ten alarms</Text>
             </View>
 
             <View style={styles.timeSection}>
@@ -121,7 +120,6 @@ export function SetupScreen({ config, onChange, onContinue, errorMessage }: Setu
 
             <View style={styles.repeatSection}>
                 <View style={styles.repeatHeading}>
-                    <View style={styles.repeatDot} />
                     <Text style={styles.repeatTitle}>Repeat</Text>
                     <Text style={styles.repeatSummary}>{formatRepeatDays(config.repeatDays)}</Text>
                 </View>
@@ -159,6 +157,7 @@ export function SetupScreen({ config, onChange, onContinue, errorMessage }: Setu
             <View style={styles.firstAlarmRow}>
                 <Text style={styles.intervalTitle}>Alarm 1</Text>
                 <Text style={styles.intervalCopy}>at your wake time</Text>
+                <Text style={styles.firstAlarmTime}>{config.alarmTime}</Text>
             </View>
             {config.followUpIntervals.map((interval, index) => (
                 <View key={`follow-up-${index}`} style={styles.followUpBlock}>
@@ -195,44 +194,44 @@ export function SetupScreen({ config, onChange, onContinue, errorMessage }: Setu
 }
 
 const styles = StyleSheet.create({
-    screen: { gap: 26 },
-    header: { gap: 10, marginBottom: 6 },
-    label: { color: Colors.accent, fontSize: 11, fontWeight: "800", letterSpacing: 1.8 },
-    timeSection: { gap: 8 },
-    timeEditor: { alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderBottomColor: Colors.accent, paddingHorizontal: 20 },
-    timePart: { width: 94, color: Colors.ink, fontSize: 64, fontWeight: "300", letterSpacing: -3, paddingVertical: 2, textAlign: "center" },
-    timeColon: { color: Colors.ink, fontSize: 58, fontWeight: "200", lineHeight: 72, marginHorizontal: 2 },
-    inputInvalid: { borderBottomColor: Colors.danger },
-    hint: { color: Colors.inkMuted, fontSize: 13 },
-    repeatSection: { gap: 13, paddingVertical: 2 },
+    screen: { gap: 24 },
+    header: { gap: 8, marginBottom: 2 },
+    label: { color: Colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.6 },
+    timeSection: { gap: 10, padding: 20, borderRadius: Radii.panel, borderWidth: 1, borderColor: Colors.surfaceAlt, backgroundColor: Colors.surfaceRaised, shadowColor: "#235370", shadowOpacity: 0.04, shadowRadius: 18, shadowOffset: { width: 0, height: 9 }, elevation: 1 },
+    timeEditor: { alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderBottomColor: Colors.accent, paddingHorizontal: 12 },
+    timePart: { width: 88, color: Colors.ink, fontSize: 58, fontWeight: "300", letterSpacing: -3, paddingVertical: 2, textAlign: "center" },
+    timeColon: { color: Colors.ink, fontSize: 52, fontWeight: "200", lineHeight: 66, marginHorizontal: 2 },
+    inputInvalid: { borderBottomColor: Colors.danger, backgroundColor: Colors.dangerLight },
+    hint: { color: Colors.inkMuted, fontSize: 12, lineHeight: 18 },
+    repeatSection: { gap: 14, padding: 18, borderRadius: Radii.panel, borderWidth: 1, borderColor: Colors.surfaceAlt, backgroundColor: Colors.surfaceRaised },
     repeatHeading: { flexDirection: "row", alignItems: "center", gap: 9 },
-    repeatDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.accent },
     repeatTitle: { color: Colors.ink, fontSize: 15, fontWeight: "800" },
     repeatSummary: { marginLeft: "auto", color: Colors.inkMuted, fontSize: 12, fontWeight: "600" },
     dayRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    dayButton: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#EEF1F5" },
-    dayButtonSelected: { backgroundColor: Colors.accent },
+    dayButton: { width: 36, height: 36, borderRadius: Radii.compact, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: Colors.surfaceAlt, backgroundColor: Colors.surface },
+    dayButtonSelected: { borderColor: Colors.accent, backgroundColor: Colors.accent },
     dayButtonPressed: { opacity: 0.72 },
     dayLabel: { color: Colors.inkMuted, fontSize: 11, fontWeight: "800" },
     dayLabelSelected: { color: Colors.white },
     repeatHint: { color: Colors.inkMuted, fontSize: 11 },
-    rule: { height: 1, backgroundColor: Colors.surfaceAlt },
+    rule: { height: 1, backgroundColor: Colors.surfaceAlt, marginVertical: 2 },
     sequenceHeader: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 16 },
     sequenceCount: { color: Colors.inkMuted, fontSize: 13, marginTop: 5 },
-    addAction: { minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderColor: Colors.surfaceAlt, backgroundColor: Colors.bg },
+    addAction: { minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderStyle: "dashed", borderColor: Colors.accentBorder, borderRadius: Radii.control, backgroundColor: Colors.accentSoft },
     addActionPressed: { backgroundColor: Colors.accentLight },
-    addIcon: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: Colors.accent },
+    addIcon: { width: 24, height: 24, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: Colors.accent },
     addIconText: { color: Colors.white, fontSize: 20, fontWeight: "500", lineHeight: 23 },
     addActionText: { color: Colors.accent, fontSize: 14, fontWeight: "800" },
-    firstAlarmRow: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingVertical: 2 },
-    followUpBlock: { gap: 12, paddingTop: 18, borderTopWidth: 1, borderTopColor: Colors.surfaceAlt },
+    firstAlarmRow: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },
+    firstAlarmTime: { marginLeft: "auto", color: Colors.ink, fontSize: 14, fontWeight: "700" },
+    followUpBlock: { gap: 12, padding: 16, borderWidth: 1, borderColor: Colors.surfaceAlt, borderRadius: Radii.panel, backgroundColor: Colors.surfaceRaised },
     intervalHeader: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
     intervalHeadingCopy: { flexDirection: "row", alignItems: "baseline", gap: 8 },
     intervalTitle: { color: Colors.ink, fontSize: 20, fontWeight: "800" },
     intervalCopy: { color: Colors.inkMuted, fontSize: 14 },
     removeAction: { color: Colors.danger, fontSize: 12, fontWeight: "700", paddingVertical: 8 },
-    intervalControl: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: Colors.surfaceAlt },
-    intervalButton: { width: 64, height: 64, alignItems: "center", justifyContent: "center", backgroundColor: Colors.accentLight },
+    intervalControl: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: Colors.surfaceAlt, borderRadius: Radii.control, overflow: "hidden" },
+    intervalButton: { width: 62, height: 62, alignItems: "center", justifyContent: "center", backgroundColor: Colors.accentLight },
     intervalButtonText: { color: Colors.accent, fontSize: 28, fontWeight: "400" },
     intervalValue: { flexDirection: "row", alignItems: "baseline", gap: 7 },
     intervalNumber: { color: Colors.ink, fontSize: 34, fontWeight: "700" },

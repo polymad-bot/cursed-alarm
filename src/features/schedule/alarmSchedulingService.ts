@@ -85,7 +85,7 @@ export async function scheduleDailyAlarm(args: ScheduleDailyAlarmArgs): Promise<
   if (backend === 'native-exact-alarm') {
     const request = buildNativeAlarmScheduleRequest({
       ...args,
-      routineName: 'MoverUp Alarm',
+      routineName: 'Cursed Alarm',
       firstStepTitle: 'Scan your QR code',
     });
     const identifier = await scheduleNativeExactAlarm(request);
@@ -94,7 +94,7 @@ export async function scheduleDailyAlarm(args: ScheduleDailyAlarmArgs): Promise<
 
   const identifier = await Notifications.scheduleNotificationAsync({
     content: {
-      ...buildDailyAlarmNotificationContent('MoverUp Alarm', 'Scan your QR code'),
+      ...buildDailyAlarmNotificationContent('Cursed Alarm', 'Scan your QR code'),
       sound: 'default',
       priority: Notifications.AndroidNotificationPriority.MAX,
       sticky: true,

@@ -12,7 +12,7 @@ export function buildOneShotAlarmTrigger(alarmTime: string, repeatDays?: RepeatD
 }
 export function buildAlarmChannelSpec() {
   return {
-    name: 'MoverUp Alarm',
+    name: 'Cursed Alarm',
     description: 'Aggressive alarm channel for QR wake-up routines.',
     importance: 7,
     bypassDnd: true,

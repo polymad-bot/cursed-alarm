@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "MoverUp Alarm",
-    "slug": "moverup-alarm",
+    "name": "Cursed Alarm",
+    "slug": "cursed-alarm",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,14 +11,14 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow MoverUp Alarm to scan the printed QR codes that dismiss your alarm steps."
+          "cameraPermission": "Allow Cursed Alarm to scan the printed QR codes that dismiss your alarm steps."
         }
       ],
       [
         "expo-notifications",
         {
           "icon": "./assets/adaptive-icon.png",
-          "color": "#ffffff"
+          "color": "#1967D2"
         }
       ],
       "./plugins/withMoverUpAndroidAlarm"
@@ -26,7 +26,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#EEF4F8"
     },
     "ios": {
       "supportsTablet": true
@@ -34,11 +34,11 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#EEF4F8"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.polymad.moverupalarm",
+      "package": "com.polymad.cursedalarm",
       "permissions": [
         "CAMERA",
         "POST_NOTIFICATIONS",

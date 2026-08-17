@@ -215,6 +215,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: Colors.bg }, content: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 38, paddingBottom: 34 },
-    loading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.bg }, loadingText: { color: Colors.inkMuted },
+    safeArea: { flex: 1, backgroundColor: Colors.bg },
+    content: { flexGrow: 1, width: "100%", maxWidth: 600, alignSelf: "center", paddingHorizontal: 22, paddingTop: 32, paddingBottom: 40 },
+    loading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, backgroundColor: Colors.bg },
+    loadingText: { color: Colors.inkMuted, fontSize: 13, fontWeight: "600" },
 });

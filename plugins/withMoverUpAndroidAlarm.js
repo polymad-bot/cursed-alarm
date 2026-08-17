@@ -527,7 +527,7 @@ object MoverUpAlarmScheduler {
     context.getSharedPreferences(MOVERUP_ALARM_PREFS, Context.MODE_PRIVATE).edit()
       .putString("trigger_alarm_id", "follow-up-${'$'}routineId-${'$'}checkpointIndex")
       .putString("trigger_routine_id", routineId)
-      .putString("trigger_routine_name", "MoverUp Alarm")
+      .putString("trigger_routine_name", "Cursed Alarm")
       .putString("trigger_first_step_title", "Scan your QR code")
       .putLong("trigger_triggered_at_millis", triggeredAtMillis)
       .putInt("trigger_checkpoint_index", checkpointIndex)
@@ -592,7 +592,7 @@ object MoverUpAlarmScheduler {
     return Intent(context, MoverUpAlarmForegroundService::class.java).apply {
       putExtra(EXTRA_ALARM_ID, "follow-up-${'$'}routineId-${'$'}checkpointIndex")
       putExtra(EXTRA_ROUTINE_ID, routineId)
-      putExtra(EXTRA_ROUTINE_NAME, "MoverUp Alarm")
+        putExtra(EXTRA_ROUTINE_NAME, "Cursed Alarm")
       putExtra(EXTRA_FIRST_STEP_TITLE, "Scan your QR code")
     }
   }
@@ -894,13 +894,13 @@ class MoverUpAlarmForegroundService : Service() {
       )
     }
 
-    val routineName = intent?.getStringExtra("moverup_routine_name") ?: "MoverUp Alarm"
+    val routineName = intent?.getStringExtra("moverup_routine_name") ?: "Cursed Alarm"
     val firstStepTitle = intent?.getStringExtra("moverup_first_step_title") ?: "Start routine"
 
     val builder = NotificationCompat.Builder(this, FOREGROUND_CHANNEL_ID)
       .setSmallIcon(applicationInfo.icon)
       .setContentTitle(routineName)
-      .setContentText("Time to wake up · ${'$'}firstStepTitle")
+      .setContentText("Time to wake up: ${'$'}firstStepTitle")
       .setCategory(NotificationCompat.CATEGORY_ALARM)
       .setPriority(NotificationCompat.PRIORITY_MAX)
       .setOngoing(true)
@@ -1020,7 +1020,7 @@ class MoverUpAlarmForegroundService : Service() {
 
     val channel = NotificationChannel(
       FOREGROUND_CHANNEL_ID,
-      "MoverUp native alarm",
+      "Cursed Alarm",
       NotificationManager.IMPORTANCE_HIGH,
     ).apply {
       description = "Foreground alarm handoff for exact Android alarms"

@@ -1,6 +1,8 @@
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useCallback, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { CameraView, useCameraPermissions } from "expo-camera";
+
+import { Colors, Radii, ScanReticle } from "../ui";
 
 type CameraScannerProps = {
   title: string;
@@ -61,13 +63,13 @@ export function CameraScanner({
       {cameraEnabled ? (
         <View style={styles.cameraFrame}>
           <CameraView
-            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
             enableTorch={torchEnabled}
             onBarcodeScanned={handleScanned}
             style={StyleSheet.absoluteFill}
           />
           <View pointerEvents="none" style={styles.overlay}>
-            <View style={styles.scanBox} />
+            <ScanReticle size={184} />
           </View>
         </View>
       ) : null}
@@ -95,66 +97,59 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   title: {
-    color: '#111827',
+    color: Colors.ink,
     fontSize: 18,
     fontWeight: '700',
   },
   helper: {
-    color: '#4b5563',
+    color: Colors.inkMuted,
     fontSize: 13,
     lineHeight: 18,
   },
   cameraButton: {
-    backgroundColor: '#111827',
-    borderRadius: 12,
+    backgroundColor: Colors.accent,
+    borderRadius: Radii.control,
     paddingVertical: 12,
     alignItems: 'center',
   },
   cameraButtonLabel: {
-    color: '#ffffff',
+    color: Colors.white,
     fontWeight: '700',
   },
   cameraFrame: {
     height: 260,
     overflow: 'hidden',
-    borderRadius: 18,
-    backgroundColor: '#0f172a',
+    borderRadius: Radii.panel,
+    backgroundColor: Colors.ink,
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scanBox: {
-    width: 170,
-    height: 170,
-    borderWidth: 2,
-    borderColor: '#ffffff',
-    borderRadius: 18,
-    backgroundColor: 'transparent',
-  },
   permissionNote: {
-    color: '#92400e',
+    color: Colors.danger,
     fontSize: 12,
   },
   input: {
     minHeight: 90,
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 12,
+    borderColor: Colors.surfaceAlt,
+    borderRadius: Radii.control,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#ffffff',
+    backgroundColor: Colors.surfaceRaised,
+    color: Colors.ink,
     textAlignVertical: 'top',
   },
   manualButton: {
-    backgroundColor: '#e5e7eb',
-    borderRadius: 12,
+    backgroundColor: Colors.accentLight,
+    borderRadius: Radii.control,
     paddingVertical: 12,
     alignItems: 'center',
   },
   manualButtonLabel: {
-    color: '#111827',
+    color: Colors.accent,
     fontWeight: '700',
   },
 });

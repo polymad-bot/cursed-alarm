@@ -6,5 +6,5 @@ export function validateActivationScan(scannedValue: string): {
 } {
     return isSharedQrPayload(scannedValue)
         ? { isValid: true }
-        : { isValid: false, reason: "That is not your MoverUp QR code." };
+        : { isValid: false, reason: "That is not your Cursed Alarm QR code." };
 }

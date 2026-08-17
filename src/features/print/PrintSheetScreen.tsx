@@ -5,7 +5,7 @@ import * as Print from "expo-print";
 
 import { SHARED_QR_PAYLOAD } from "../qr/sharedQrPayload";
 import { buildQrSheetHtml } from "./buildQrSheetHtml";
-import { Colors, PrimaryButton, SecondaryButton, sharedStyles } from "../ui";
+import { Colors, PrimaryButton, Radii, SecondaryButton, sharedStyles } from "../ui";
 
 export function PrintSheetScreen({ onBack, onContinue }: { onBack: () => void; onContinue: () => void }) {
     const [isPrinting, setIsPrinting] = useState(false);
@@ -29,9 +29,9 @@ export function PrintSheetScreen({ onBack, onContinue }: { onBack: () => void; o
     return (
         <View style={styles.screen}>
             <View style={styles.header}>
-                <Text style={sharedStyles.eyebrow}>Step 2 of 3</Text>
-                <Text style={sharedStyles.title}>Print your reusable code.</Text>
-                <Text style={sharedStyles.subtitle}>The sheet contains four identical copies. Put them in different places or keep one with you.</Text>
+                <Text style={sharedStyles.eyebrow}>Print your code</Text>
+                <Text style={sharedStyles.title}>Place the QR where you must get up.</Text>
+                <Text style={sharedStyles.subtitle}>Print four identical copies. Any one of them can stop every alarm in the sequence.</Text>
             </View>
             <View style={styles.preview}>
                 {Array.from({ length: 4 }, (_, index) => (
@@ -50,10 +50,10 @@ export function PrintSheetScreen({ onBack, onContinue }: { onBack: () => void; o
 }
 
 const styles = StyleSheet.create({
-    screen: { gap: 24 }, header: { gap: 10 },
-    preview: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.surfaceAlt, paddingVertical: 20 },
-    qrItem: { width: "47%", alignItems: "center", paddingVertical: 8 },
+    screen: { gap: 24 }, header: { gap: 9 },
+    preview: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 10, borderWidth: 1, borderColor: Colors.surfaceAlt, borderRadius: Radii.panel, padding: 10, backgroundColor: Colors.surface },
+    qrItem: { width: "48%", alignItems: "center", paddingVertical: 16, borderRadius: Radii.control, backgroundColor: Colors.surfaceRaised, shadowColor: "#235370", shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 1 },
     loading: { minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
-    note: { color: Colors.inkMuted, fontSize: 13, lineHeight: 19, textAlign: "center" },
+    note: { color: Colors.inkMuted, fontSize: 13, lineHeight: 19, textAlign: "center", paddingHorizontal: 8 },
     error: { color: Colors.danger, fontSize: 13, fontWeight: "700", textAlign: "center" },
 });

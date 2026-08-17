@@ -27,7 +27,7 @@ export function createAlarmRuntimeState(args: {
 export function validateAlarmScan(runtime: AlarmRuntimeState, scannedValue: string) {
     return isSharedQrPayload(scannedValue)
         ? { isValid: true }
-        : { isValid: false, reason: "Scan your printed MoverUp QR code." };
+        : { isValid: false, reason: "Scan your printed Cursed Alarm QR code." };
 }
 
 export function advanceAlarm(runtime: AlarmRuntimeState, scannedValue: string, scannedAt: string): AlarmRuntimeState {

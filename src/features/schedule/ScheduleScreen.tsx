@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { AlarmConfig } from "../../types/alarm";
 import { formatRepeatDays, getNextOccurrenceFromTimeString, isValidAlarmTime } from "./alarmSchedule";
-import { Colors, PrimaryButton, sharedStyles } from "../ui";
+import { Colors, PrimaryButton, Radii, sharedStyles } from "../ui";
 
 type Props = {
     config: AlarmConfig;
@@ -33,12 +33,12 @@ export function ScheduleScreen({ config, onArmAlarm, activeAlarmRinging, onOpenS
     return (
         <View style={styles.screen}>
             <View style={styles.header}>
-                <Text style={sharedStyles.eyebrow}>MoverUp / Alarm</Text>
+                <Text style={sharedStyles.eyebrow}>Cursed Alarm</Text>
                 <View style={styles.statusRow}><View style={[styles.statusDot, config.isAlarmArmed && styles.statusDotArmed]} /><Text style={styles.status}>{config.isAlarmArmed ? "ARMED" : "NOT ARMED"}</Text></View>
             </View>
             <View style={styles.clockBlock}>
                 <Text style={styles.clock}>{hour}:{minute}</Text>
-                <Text style={styles.next}>Next alarm: {next}{remaining ? `  ·  ${remaining}` : ""}</Text>
+                <Text style={styles.next}>Next alarm: {next}{remaining ? `, ${remaining}` : ""}</Text>
                 <Text style={styles.repeat}>{formatRepeatDays(config.repeatDays)}</Text>
             </View>
             <View style={styles.sequence}>
@@ -89,28 +89,30 @@ export function ScheduleScreen({ config, onArmAlarm, activeAlarmRinging, onOpenS
 }
 
 const styles = StyleSheet.create({
-    screen: { flex: 1, gap: 26 }, header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    statusRow: { flexDirection: "row", alignItems: "center", gap: 7 }, statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.inkMuted }, statusDotArmed: { backgroundColor: Colors.success }, status: { color: Colors.inkMuted, fontSize: 11, fontWeight: "800", letterSpacing: 1.3 },
-    clockBlock: { paddingVertical: 18, borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.surfaceAlt },
-    clock: { color: Colors.ink, fontSize: 88, fontWeight: "200", letterSpacing: -5 }, next: { color: Colors.inkMuted, fontSize: 14 },
-    repeat: { color: Colors.accent, fontSize: 12, fontWeight: "800", marginTop: 8 },
-    sequence: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.surfaceAlt },
-    sequenceHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 12 },
+    screen: { flex: 1, gap: 24 }, header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    statusRow: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: Radii.compact, backgroundColor: Colors.surfaceRaised, borderWidth: 1, borderColor: Colors.surfaceAlt },
+    statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.inkDim }, statusDotArmed: { backgroundColor: Colors.success }, status: { color: Colors.inkMuted, fontSize: 10, fontWeight: "800", letterSpacing: 1.1 },
+    clockBlock: { padding: 22, borderRadius: Radii.panel, borderWidth: 1, borderColor: Colors.surfaceAlt, backgroundColor: Colors.surfaceRaised, shadowColor: "#235370", shadowOpacity: 0.08, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 2 },
+    clock: { color: Colors.ink, fontSize: 76, fontWeight: "200", letterSpacing: -5 }, next: { color: Colors.inkMuted, fontSize: 13, lineHeight: 19 },
+    repeat: { color: Colors.accent, fontSize: 12, fontWeight: "800", marginTop: 9 },
+    sequence: { borderWidth: 1, borderColor: Colors.surfaceAlt, borderRadius: Radii.panel, paddingHorizontal: 16, backgroundColor: Colors.surfaceRaised, overflow: "hidden" },
+    sequenceHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 14 },
     sequenceLabel: { color: Colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.6 },
     sequenceCount: { color: Colors.inkMuted, fontSize: 12 },
-    alarmRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderTopColor: Colors.surfaceAlt },
-    alarmNumber: { width: 28, height: 28, borderRadius: 14, textAlign: "center", textAlignVertical: "center", backgroundColor: Colors.accentLight, color: Colors.accent, fontWeight: "800" },
+    alarmRow: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderTopColor: Colors.surfaceAlt },
+    alarmNumber: { width: 28, height: 28, borderRadius: Radii.compact, textAlign: "center", textAlignVertical: "center", backgroundColor: Colors.accentLight, color: Colors.accent, fontWeight: "800" },
     alarmCopy: { flex: 1, gap: 2 }, alarmTitle: { color: Colors.ink, fontSize: 13, fontWeight: "800" }, alarmMeta: { color: Colors.inkMuted, fontSize: 11 },
     alarmTiming: { color: Colors.ink, fontSize: 14, fontWeight: "700" },
-    errorAlert: { minHeight: 62, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: "#B83A4D", borderRadius: 4 },
-    errorIcon: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: Colors.white },
-    errorIconText: { color: "#B83A4D", fontSize: 17, fontWeight: "900", lineHeight: 21 },
-    errorText: { flex: 1, color: Colors.white, fontSize: 13, fontWeight: "800", lineHeight: 19 },
-    ringingAction: { gap: 12, padding: 16, backgroundColor: Colors.accentLight, borderLeftWidth: 3, borderLeftColor: Colors.accent },
+    errorAlert: { minHeight: 62, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: Colors.dangerLight, borderWidth: 1, borderColor: Colors.dangerBorder, borderRadius: Radii.control },
+    errorIcon: { width: 26, height: 26, borderRadius: Radii.compact, alignItems: "center", justifyContent: "center", backgroundColor: Colors.danger },
+    errorIconText: { color: Colors.white, fontSize: 17, fontWeight: "900", lineHeight: 21 },
+    errorText: { flex: 1, color: Colors.danger, fontSize: 13, fontWeight: "700", lineHeight: 19 },
+    ringingAction: { gap: 12, padding: 18, backgroundColor: Colors.accentSoft, borderWidth: 1, borderColor: Colors.accentBorder, borderRadius: Radii.panel },
     ringingLabel: { color: Colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
     ringingCopy: { color: Colors.ink, fontSize: 13, lineHeight: 19 },
-    lowerActions: { marginTop: "auto", gap: 22, paddingTop: 64 },
-    utilityRow: { flexDirection: "row", justifyContent: "space-between" }, utility: { color: Colors.accent, fontSize: 13, fontWeight: "700" },
+    lowerActions: { marginTop: "auto", gap: 20, paddingTop: 42 },
+    utilityRow: { flexDirection: "row", justifyContent: "space-between", padding: 4, borderRadius: Radii.control, borderWidth: 1, borderColor: Colors.surfaceAlt, backgroundColor: Colors.surfaceRaised },
+    utility: { color: Colors.accent, fontSize: 12, fontWeight: "700", paddingHorizontal: 8, paddingVertical: 10 },
     reliability: { color: Colors.inkMuted, fontSize: 12, lineHeight: 18, textAlign: "center" },
 });
 

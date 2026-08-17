@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { Colors, PrimaryButton, sharedStyles } from "../ui";
+import { Colors, PrimaryButton, Radii, sharedStyles } from "../ui";
 
 const GUIDE_ITEMS = [
     {
@@ -11,7 +12,7 @@ const GUIDE_ITEMS = [
     {
         number: "02",
         title: "To stop the sound",
-        copy: "Open MoverUp and scan any copy of your reusable QR code. There is no dismiss button while an alarm is ringing.",
+        copy: "Open Cursed Alarm and scan any copy of your reusable QR code. There is no dismiss button while an alarm is ringing.",
     },
     {
         number: "03",
@@ -36,23 +37,34 @@ const GUIDE_ITEMS = [
 ] as const;
 
 export function AlarmGuideScreen({ onBack }: { onBack: () => void }) {
+    const [openItem, setOpenItem] = useState<string | null>(GUIDE_ITEMS[0].number);
+
     return (
         <View style={styles.screen}>
             <View style={styles.header}>
-                <Text style={sharedStyles.eyebrow}>MoverUp / How it works</Text>
+                <Text style={sharedStyles.eyebrow}>Cursed Alarm / How it works</Text>
                 <Text style={sharedStyles.title}>The alarm only stops after a scan.</Text>
                 <Text style={sharedStyles.subtitle}>Your printed QR code is the key to every alarm in the sequence.</Text>
             </View>
             <View style={styles.guide}>
-                {GUIDE_ITEMS.map((item) => (
-                    <View key={item.number} style={styles.guideRow}>
-                        <Text style={styles.number}>{item.number}</Text>
-                        <View style={styles.guideCopy}>
-                            <Text style={styles.title}>{item.title}</Text>
-                            <Text style={styles.copy}>{item.copy}</Text>
+                {GUIDE_ITEMS.map((item) => {
+                    const isOpen = openItem === item.number;
+                    return (
+                        <View key={item.number} style={styles.guideRow}>
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityState={{ expanded: isOpen }}
+                                onPress={() => setOpenItem(isOpen ? null : item.number)}
+                                style={({ pressed }) => [styles.guideSummary, pressed && styles.guideSummaryPressed]}
+                            >
+                                <Text style={styles.number}>{item.number}</Text>
+                                <Text style={styles.title}>{item.title}</Text>
+                                <Text style={styles.expand}>{isOpen ? "−" : "+"}</Text>
+                            </Pressable>
+                            {isOpen ? <Text style={styles.copy}>{item.copy}</Text> : null}
                         </View>
-                    </View>
-                ))}
+                    );
+                })}
             </View>
             <View style={styles.note}>
                 <Text style={styles.noteLabel}>IMPORTANT</Text>
@@ -64,15 +76,17 @@ export function AlarmGuideScreen({ onBack }: { onBack: () => void }) {
 }
 
 const styles = StyleSheet.create({
-    screen: { gap: 28 },
-    header: { gap: 10 },
-    guide: { borderTopWidth: 1, borderTopColor: Colors.surfaceAlt },
-    guideRow: { flexDirection: "row", gap: 18, paddingVertical: 20, borderBottomWidth: 1, borderBottomColor: Colors.surfaceAlt },
-    number: { width: 28, color: Colors.accent, fontSize: 12, fontWeight: "800", letterSpacing: 1 },
-    guideCopy: { flex: 1, gap: 6 },
-    title: { color: Colors.ink, fontSize: 17, fontWeight: "800" },
-    copy: { color: Colors.inkMuted, fontSize: 14, lineHeight: 21 },
-    note: { gap: 7, padding: 18, backgroundColor: Colors.accentLight, borderLeftWidth: 3, borderLeftColor: Colors.accent },
+    screen: { gap: 26 },
+    header: { gap: 9 },
+    guide: { gap: 8 },
+    guideRow: { overflow: "hidden", borderWidth: 1, borderColor: Colors.surfaceAlt, borderRadius: Radii.control, backgroundColor: Colors.surfaceRaised },
+    guideSummary: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14 },
+    guideSummaryPressed: { backgroundColor: Colors.accentSoft },
+    number: { width: 30, color: Colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
+    title: { flex: 1, color: Colors.ink, fontSize: 17, fontWeight: "800" },
+    expand: { marginLeft: "auto", color: Colors.accent, fontSize: 22, fontWeight: "500" },
+    copy: { marginLeft: 56, marginRight: 16, marginBottom: 16, color: Colors.inkMuted, fontSize: 14, lineHeight: 21 },
+    note: { gap: 7, padding: 18, backgroundColor: Colors.accentSoft, borderWidth: 1, borderColor: Colors.accentBorder, borderRadius: Radii.panel },
     noteLabel: { color: Colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
     noteText: { color: Colors.ink, fontSize: 13, lineHeight: 19 },
 });
